@@ -12,15 +12,52 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
   deployBtn.textContent = "Deploy";
   deployBtn.disabled = true;
   actions.appendChild(deployBtn);
-  let flowPropertiesBox = null;
-  if (offerFlowPropertiesModule) {
-    const label = document.createElement("label");
-    label.className = "cl-toggle";
-    flowPropertiesBox = document.createElement("input");
-    flowPropertiesBox.type = "checkbox";
-    label.append(flowPropertiesBox, " Create FlowProperties Asset");
-    label.title = "After the deploy, add the readable Set of every deployed LU, with its create, update and delete functions, to one org-level Flow module named FlowProperties.";
-    actions.appendChild(label);
+  // Optional Flow module for the deployed LUs: a new org-level module, or an existing one to add them to.
+  const DEFAULT_MODULE = "FlowProperties";
+  const moduleBox = document.createElement("div");
+  moduleBox.className = "cl-module";
+  const moduleHead = document.createElement("div");
+  moduleHead.className = "section-head";
+  moduleHead.append("Flow module (optional)");
+  const moduleTip = document.createElement("span");
+  moduleTip.className = "info-tip";
+  moduleTip.dataset.tip = "After the deploy, adds each deployed LU's readable Set with its create, update and delete functions to a Flow module in the organisation's App Library. Pick a new module (it is created) or an existing one (the LU functions are added; its own code stays). Needs a Flow Designer tab opened once.";
+  moduleHead.appendChild(moduleTip);
+  const moduleSelect = document.createElement("select");
+  const moduleName = document.createElement("input");
+  moduleName.type = "text";
+  moduleName.placeholder = "New module name";
+  moduleName.value = DEFAULT_MODULE;
+  moduleName.hidden = true;
+  const moduleHint = document.createElement("p");
+  moduleHint.className = "lu-note";
+  moduleHint.hidden = true;
+  moduleBox.append(moduleHead, moduleSelect, moduleName, moduleHint);
+  const NONE = "none";
+  const NEW = "new";
+  const fillModuleSelect = (modules) => {
+    const keep = moduleSelect.value || (offerFlowPropertiesModule ? NEW : NONE);
+    moduleSelect.innerHTML = "";
+    moduleSelect.append(new Option("No module", NONE), new Option("New module…", NEW));
+    for (const name of modules) moduleSelect.append(new Option(`Existing: ${name}`, `existing:${name}`));
+    moduleSelect.value = [...moduleSelect.options].some((o) => o.value === keep) ? keep : NONE;
+    moduleName.hidden = moduleSelect.value !== NEW;
+  };
+  fillModuleSelect([]);
+  moduleSelect.onchange = () => { moduleName.hidden = moduleSelect.value !== NEW; };
+  (async () => {
+    const response = await send({ type: "CL_FLOW_MODULES_LIST" });
+    if (response && response.ok) return fillModuleSelect(response.modules);
+    moduleHint.textContent = `Existing modules couldn't be read${response && response.error ? `: ${response.error}` : ""} — a new module still works once a Flow Designer tab has been opened.`;
+    moduleHint.hidden = false;
+  })();
+  /** { name, isNew } of the chosen module, null for "No module", or { error } for an invalid new name. */
+  function chosenModule() {
+    if (moduleSelect.value === NONE) return null;
+    if (moduleSelect.value.startsWith("existing:")) return { name: moduleSelect.value.slice("existing:".length), isNew: false };
+    const name = moduleName.value.trim();
+    if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)) return { error: "Module name: letters, digits and _ only, starting with a letter." };
+    return { name, isNew: true };
   }
   if (onClose) {
     const closeBtn = document.createElement("button");
@@ -39,7 +76,7 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     emptySetsText: "No customer permission sets on this instance — the LU deploys without grants.",
     onChange: (ready) => { deployBtn.disabled = deploying || !ready; results.innerHTML = ""; }
   });
-  container.append(actions, results);
+  container.append(moduleBox, actions, results);
 
   function summary(outcome) {
     const parts = [];
@@ -135,8 +172,11 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     };
   }
 
-  /** Org-level FlowProperties module with the readable Set of every LU that deployed in this run. */
-  async function buildFlowPropertiesModule(baseUrl, deployResults) {
+  /** Org-level Flow module (new or existing) with the readable Set of every LU that deployed in this run. */
+  async function buildFlowPropertiesModule(baseUrl, deployResults, module) {
+    const label = module.name;
+    // The default FlowProperties module keeps its own rules (must be ours); every other name is "picked".
+    const requested = module.name === DEFAULT_MODULE ? undefined : module.name;
     const luNames = deployResults.filter((r) => r.ok).map((r) => r.name);
     const li = document.createElement("li");
     li.className = "banner";
@@ -144,15 +184,15 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     results.appendChild(li);
     const skipped = deployResults.filter((r) => !r.ok).map((r) => r.name);
     if (!luNames.length) {
-      li.textContent = "FlowProperties module: no LU deployed, nothing to add.";
+      li.textContent = `Module ${label}: no LU deployed, nothing to add.`;
       return;
     }
-    li.textContent = `⏳ FlowProperties module: generating code for ${luNames.length} LU(s)…`;
+    li.textContent = `⏳ Module ${label}: generating code for ${luNames.length} LU(s)…`;
     deploying = true;
     deployBtn.disabled = true;
     let response;
     try {
-      response = await send({ type: "CL_FLOW_PROPERTIES_MODULE", baseUrl, luNames, masterPassword: "" });
+      response = await send({ type: "CL_FLOW_PROPERTIES_MODULE", baseUrl, luNames, moduleName: requested, masterPassword: "" });
     } finally {
       deploying = false;
       deployBtn.disabled = false;
@@ -160,14 +200,14 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     if (!response.ok) {
       li.className = "banner banner-error";
       li.setAttribute("role", "alert");
-      li.textContent = `✗ FlowProperties module — ${explainLocked(response)}`;
+      li.textContent = `✗ Module ${label} — ${explainLocked(response)}`;
       return;
     }
     const ok = response.included.length > 0;
     li.className = ok ? "banner banner-deployed" : "banner banner-error";
     li.textContent = ok
-      ? `✓ FlowProperties module updated with ${response.included.join(", ")} (now ${response.lus.length} LU(s)).`
-      : "✗ FlowProperties module — no LU could be added; nothing was changed.";
+      ? `✓ Module ${label} ${module.isNew ? "created or updated" : "updated"} with ${response.included.join(", ")} (${response.lus.length} LU(s) in it).`
+      : `✗ Module ${label} — no LU could be added; nothing was changed.`;
     for (const f of response.failed) {
       const warn = document.createElement("div");
       warn.className = "cl-warning";
@@ -191,12 +231,13 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     // Must run inside the click's user gesture, before any other await.
     const granted = await new Promise((resolve) => chrome.permissions.request({ origins: [origin + "/*"] }, resolve));
     if (!granted) return onError(`Permission for ${origin} was not granted — can't deploy there.`);
-    const withFlowProperties = !!(flowPropertiesBox && flowPropertiesBox.checked);
-    if (withFlowProperties) {
+    const module = chosenModule();
+    if (module && module.error) return onError(module.error);
+    if (module) {
       deploying = true;
       deployBtn.disabled = true;
       deployBtn.textContent = "Checking Flow…";
-      const ready = await send({ type: "CL_FLOW_PROPERTIES_PREFLIGHT" });
+      const ready = await send({ type: "CL_FLOW_PROPERTIES_PREFLIGHT", moduleName: module.name === DEFAULT_MODULE ? undefined : module.name });
       deploying = false;
       deployBtn.disabled = false;
       deployBtn.textContent = "Deploy";
@@ -225,6 +266,6 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
       return onError(explainLocked(response));
     }
     renderResults(response.results, baseUrl);
-    if (withFlowProperties) await buildFlowPropertiesModule(baseUrl, response.results);
+    if (module) await buildFlowPropertiesModule(baseUrl, response.results, module);
   };
 }

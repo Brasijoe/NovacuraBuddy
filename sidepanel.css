@@ -392,6 +392,9 @@ input.rename-input { width: 100%; }
 .checklist { display: flex; flex-direction: column; gap: 4px; max-height: 200px; overflow-y: auto; font-size: 13px; }
 .deploy-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .cl-toggle { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.cl-module { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border, #d0d7de); border-radius: 6px; }
+.cl-module .section-head { font-weight: 600; }
+.cl-module select, .cl-module input[type="text"] { width: 100%; box-sizing: border-box; }
 .qr-picker { display: flex; flex-direction: column; gap: 6px; }
 .qr-picker[hidden] { display: none; }
 .qr-picker-title { font-size: 12px; color: var(--ink-muted); }

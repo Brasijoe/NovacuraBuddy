@@ -342,27 +342,29 @@ async function flowPropertiesContext() {
 
 /** CL_FLOW_PROPERTIES_PREFLIGHT: before anything is deployed, prove Flow answers (real round trip)
  *  and that an existing FlowProperties module is ours to change. */
-async function handleFlowPropertiesPreflight() {
+async function handleFlowPropertiesPreflight({ moduleName: requested } = {}) {
   const { orgId, flowFetch } = await flowPropertiesContext();
-  const moduleName = FlowPropertiesModule.MODULE_NAME;
+  const moduleName = requested || FlowPropertiesModule.MODULE_NAME;
   try {
     const asset = await FlowModules.findExistingModule({ flowFetch, orgId, packageId: null, projectionName: moduleName });
-    if (asset) FlowPropertiesModule.assertOurs(await FlowModules.getModuleSource({ flowFetch, orgId, packageId: null, assetId: asset.id }));
+    // Only the default FlowProperties module must be ours; a module the user picked may be hand-made (blocks are appended).
+    if (asset && !requested) FlowPropertiesModule.assertOurs(await FlowModules.getModuleSource({ flowFetch, orgId, packageId: null, assetId: asset.id }));
   } catch (err) {
     if (/not made by NovacuraBuddy/.test(err.message)) throw err;
     throw Object.assign(new Error(`FlowProperties: Flow is not reachable — open the Flow Designer and sign in, then try again. Nothing was deployed. (${err.message})`), { service: err.service, status: err.status });
   }
 }
 
-async function handleFlowPropertiesModule({ baseUrl, luNames, masterPassword }) {
+async function handleFlowPropertiesModule({ baseUrl, luNames, masterPassword, moduleName: requested }) {
   const { orgId, flowFetch } = await flowPropertiesContext();
   const tab = { orgId };
   const masterKey = await instanceStore.ensureMasterKey(IfsInstances.createOneShotPrompt(masterPassword));
   const ifsToken = await instanceStore.getIfsAuthToken(baseUrl, masterKey);
-  const moduleName = FlowPropertiesModule.MODULE_NAME;
+  const moduleName = requested || FlowPropertiesModule.MODULE_NAME;
   log("FLOW_PROPERTIES_MODULE start:", luNames, "org", tab.orgId);
   return FlowPropertiesModule.updateFlowPropertiesModule({
     luNames: luNames || [],
+    allowForeign: !!requested,
     generate: async (lu) => {
       const projection = CustomLuModel.projectionName(lu);
       const inputs = await ProjectionSearch.fetchProjectionCodegenInputs(baseUrl, ifsToken, projection);
@@ -802,8 +804,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         case "CL_ENV_GET":
           return sendResponse({ ok: true, lu: await clService.getEnvironmentLu(message.baseUrl, await masterKey(), message.name) });
         case "CL_FLOW_PROPERTIES_PREFLIGHT":
-          await handleFlowPropertiesPreflight();
+          await handleFlowPropertiesPreflight(message);
           return sendResponse({ ok: true });
+        case "CL_FLOW_MODULES_LIST": { // org-level (App Library) modules a Custom LU's functions can be added to
+          const { orgId, flowFetch } = await flowPropertiesContext();
+          const assets = await FlowModules.listAssets({ flowFetch, orgId, packageId: null });
+          return sendResponse({ ok: true, modules: assets.filter((a) => a.type === "module").map((a) => a.name).sort((x, y) => x.localeCompare(y)) });
+        }
         case "QR_ORG": // the Flow organisation the usage scan runs on (the last Designer org)
           return sendResponse({ ok: true, orgId: (await flowPropertiesContext()).orgId });
         case "QR_PROJECTION_MODULE":
