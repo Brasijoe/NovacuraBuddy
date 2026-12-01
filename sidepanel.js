@@ -87,6 +87,13 @@ let initialTab = "tracker";
 try { initialTab = TABS.includes(localStorage.getItem(TAB_KEY)) ? localStorage.getItem(TAB_KEY) : "tracker"; } catch { /* default */ }
 showTab(initialTab);
 
+// Another part of Buddy asks for a tab (the Pin Step button in the Designer's step window opens the Pin step tab).
+function applyOpenTab(request) {
+  if (request && TABS.includes(request.tab) && Date.now() - request.at < 15000) showTab(request.tab);
+}
+chrome.storage.local.get("nbOpenTab").then((r) => applyOpenTab(r.nbOpenTab)).catch(() => {});
+chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && changes.nbOpenTab) applyOpenTab(changes.nbOpenTab.newValue); });
+
 initTrackingToggle();
 refreshLockStatus();
 refreshInstances();

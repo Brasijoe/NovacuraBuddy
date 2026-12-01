@@ -678,12 +678,26 @@ function ptRender() {
   const bar = PT.root.querySelector(".bar");
   const info = ptRead();
   PT.info = info;
-  const sig = info ? `${info.sql.length}|${info.binds.length}` : "";
+  // The Pin Step button belongs to every step window (the Designer's own title field marks one), not only to Database steps.
+  const stepWin = ptDialogs().some((w) => w.querySelector('[aria-label="Edit title"]'));
+  const sig = `${stepWin ? "w" : ""}|${info ? `${info.sql.length}|${info.binds.length}` : ""}`;
   if (bar.dataset.sig === sig) return;
   bar.dataset.sig = sig;
-  bar.hidden = !info;
+  bar.hidden = !info && !stepWin;
   bar.innerHTML = "";
-  if (!info) return;
+  if (!info && !stepWin) return;
+  const pinBtn = document.createElement("button");
+  pinBtn.textContent = "Pin Step";
+  pinBtn.title = "Pins this step in the Buddy side panel (Pin step tab) and opens that tab. The step window stays as it is.";
+  pinBtn.onclick = async () => {
+    let step = null;
+    try { step = pinRead(); } catch { /* reported below */ }
+    if (!step) { pinBtn.textContent = "Step not readable"; setTimeout(() => { pinBtn.textContent = "Pin Step"; }, 2500); return; }
+    const res = await chrome.runtime.sendMessage({ type: "PIN_FROM_PAGE", flow: pinFlowId(), step }).catch(() => null);
+    pinBtn.textContent = res && res.ok ? (res.opened ? "Pinned ✓" : "Pinned ✓ (open Buddy)") : (res && res.error) || "Pin failed";
+    setTimeout(() => { pinBtn.textContent = "Pin Step"; }, 2500);
+  };
+  if (!info) { bar.append(pinBtn); return; }
   const make = PlsqlTestScript.buildTst;
   const go = document.createElement("button");
   go.textContent = "PL/SQL test script (.tst)";
@@ -697,7 +711,7 @@ function ptRender() {
     try { await navigator.clipboard.writeText(PlsqlTestScript.inlineBinds(cur.sql, cur.raw)); copy.textContent = "Copied"; } catch { copy.textContent = "Copy failed"; }
     setTimeout(() => { copy.textContent = "Copy with values"; }, 2000);
   };
-  bar.append(go, copy);
+  bar.append(go, copy, pinBtn);
 }
 
 setInterval(() => { try { ptRender(); } catch { /* never disturb the Designer */ } }, 700);
@@ -789,6 +803,11 @@ async function pinReopen(title) {
     await pinWait(300);
   }
   if (ptDialogs().length) return { ok: false, error: "A step window is still open (Apply may be blocked by an error in the step). Close it and try again." };
+  return pinOpenByTitle(title);
+}
+
+/** Opens the step named `title` through the Designer's own search (no step window may be open). */
+async function pinOpenByTitle(title) {
   // Position independent: use the Designer's own search (toolbar magnifier). Picking a result selects the step and pans the
   // canvas to it wherever it is; Enter then opens the selected step's window.
   const want = mcNorm(title).replace(/\s+/g, "");
