@@ -136,7 +136,7 @@ instance `ifscloud.flowington.com`) unless marked **UNCONFIRMED**. Payloads keep
      | String | `{DataLength:"<n>"}` | captured (`"4000"`) |
      | Number | `{DataType:"NUMBER", Indexed:false}` | **UNCONFIRMED** shape (mirrors the captured DATE PATCH; the virtual's GET showed `DataType:"NUMBER"`, `NumberFormat:"UNFORMATTED"` set by IFS) |
      | Date | `{DataType:"DATE", Indexed:false}` → `{DateFormat:"DATE"}` | captured |
-     | DateTime | `{DataType:"DATE", Indexed:false}` → `{DateFormat:"DATETIME"}` | **UNCONFIRMED (guess, user-approved)** |
+     | DateTime | `{DataType:"DATE", Indexed:false}` → `{DateFormat:"DATE_TIME"}` | confirmed (CustomFieldFormatsDateFormat: DATE, DATE_TIME, TIME) |
    - `POST CustomAttributesVirtuals(Objkey=...)/IfsApp.EntityConfigHandling.CustomAttributesVirtual_CreateCustomAttributes` body `{}`, `If-Match` virtual etag
    - `POST .../IfsApp.EntityConfigHandling.CustomAttributesVirtual_CleanupVirtualEntity` body `{}`, `If-Match` virtual etag — always runs, also after a failure (like the Quick Report draft cleanup)
 
