@@ -109,7 +109,7 @@ function problemsOf(b) {
       problems.push({ index: i, field: "length", message: label + ": length can't be empty." });
     }
     if (mode === "existing" && name && lockedNames.has(name.toUpperCase())) {
-      problems.push({ index: i, field: "name", message: name.toUpperCase() + ": already exists on this LU." });
+      problems.push({ index: i, field: "name", message: name + ": already exists on this LU." });
     }
   });
   return problems;
