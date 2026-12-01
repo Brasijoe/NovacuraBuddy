@@ -4,6 +4,7 @@ importScripts(
   "lib/ifs-instances.js",
   "lib/recorder-capture.js",
   "lib/step-recorder.js",
+  "lib/step-pin-store.js",
   "lib/step-recorder-service.js",
   "lib/projection-search.js",
   "lib/flow-connect-rest.js",
@@ -1362,6 +1363,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         case "CL_FLOW_CONNECTORS": { // the Designer's content script: which connector each step of the open flow uses (read-only)
           const designer = await FlowDesignerTab.getDesignerData({ flowFetch: boundFlowFetch(), orgId: message.orgId, itemId: message.itemId });
           return sendResponse({ ok: true, steps: ConnectorLabels.stepConnectors(designer) });
+        }
+        case "PIN_FROM_PAGE": { // the Pin Step button in the Designer's step window: pin the step, open Buddy on the Pin step tab
+          // Opening the side panel needs the click's user gesture, so it is asked for before anything is awaited.
+          const opening = _sender.tab ? chrome.sidePanel.open({ tabId: _sender.tab.id }).then(() => true, () => false) : Promise.resolve(false);
+          const { [StepPinStore.KEY]: stored } = await chrome.storage.local.get(StepPinStore.KEY);
+          if (stored && stored.on === false) { await chrome.storage.local.set({ nbOpenTab: { tab: "step-pin", at: Date.now() } }); return sendResponse({ ok: false, error: "Pinning is switched off in the Pin step tab", opened: await opening }); }
+          if (!message.step || !message.step.title) return sendResponse({ ok: false, error: "The step window could not be read", opened: await opening });
+          await chrome.storage.local.set({ [StepPinStore.KEY]: StepPinStore.addPin(stored, message.flow, message.step), nbOpenTab: { tab: "step-pin", at: Date.now() } });
+          return sendResponse({ ok: true, opened: await opening });
         }
         case "MC_PAGE_PROBE": { // read-only look at how the Designer page draws its canvas (for placing the marks)
           const [res] = await chrome.scripting.executeScript({ target: { tabId: _sender.tab.id }, world: "MAIN", func: designerPageProbe });

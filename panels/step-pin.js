@@ -145,9 +145,8 @@ function initStepPinPanel() {
     await spPoll();
     const s = sp.open;
     if (!sp.on || !s) return;
-    const pin = { id: String(Date.now()), flow: sp.flow, title: s.title, heading: s.heading, page: s.page, key: spStepKey(s), at: s.at, editors: s.editors, fields: s.fields, outputs: s.outputs || [], expanded: false };
-    sp.pins = [pin, ...sp.pins.filter((p) => !(p.flow === pin.flow && p.key === pin.key))];
-    while (spPins().length > SP_MAX) sp.pins.splice(sp.pins.lastIndexOf(spPins().pop()), 1);
+    const next = StepPinStore.addPin({ on: sp.on, size: sp.size, pins: sp.pins, flow: sp.flow }, sp.flow, s);
+    sp.pins = next.pins;
     await spSave(); spRender();
   });
   document.getElementById("spUnpinAll").addEventListener("click", async () => { sp.pins = sp.pins.filter((p) => p.flow !== sp.flow); await spSave(); spRender(); });
