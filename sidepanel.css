@@ -559,6 +559,7 @@ input.ft-filter:focus-visible { border-color: var(--accent); outline: none; }
 .section-head:has(> h2) { margin-bottom: var(--space-2); }
 .section-head h2 { margin: 0; }
 .tab-menu-row { display: flex; align-items: center; gap: 2px; }
+.tab-menu-row[hidden] { display: none; }
 .tab-menu-row .tab-item { flex: 1; }
 .tab-menu-row .info-tip { margin: 0 6px; }
 .search-row .info-tip, .deploy-actions .info-tip, .api-source-actions .info-tip { align-self: center; }
