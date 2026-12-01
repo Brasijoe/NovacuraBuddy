@@ -26,7 +26,7 @@ function buildClLibraryRow(lu) {
   deployBtn.textContent = "Deploy";
   const openBtn = document.createElement("button");
   openBtn.className = "btn-ghost";
-  openBtn.textContent = "Open";
+  openBtn.textContent = "Edit";
   openBtn.onclick = () => openClEditor(`mode=library&id=${encodeURIComponent(lu.id)}`);
   head.append(name, count, deployBtn, openBtn);
 

@@ -792,6 +792,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return sendResponse({ ok: true, lus: await clService.listLibrary(await masterKey()) });
         case "CL_CREATE":
           return sendResponse({ ok: true, lu: await clService.createInLibrary(await masterKey(), message.lu) });
+        case "CL_UPDATE":
+          return sendResponse({ ok: true, lu: await clService.updateInLibrary(await masterKey(), message.id, message.lu) });
         case "CL_ENV_LIST":
           return sendResponse({ ok: true, lus: await clService.listEnvironment(message.baseUrl, await masterKey()) });
         case "CL_ENV_GET":
