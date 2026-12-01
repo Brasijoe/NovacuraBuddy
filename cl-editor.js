@@ -46,7 +46,7 @@ const EXISTING_NOTE = "Deleting or changing attributes must be done in IFS.";
 
 /** Editor state: one block per LU. Locked attributes exist already (IFS or library) and are shown read-only. */
 let blocks = [];
-let savedLu = null; // set once "new" mode saved the LU to the library; the form stays as is
+let libraryId = null; // id of the GitHub library file this form edits (set by opening a library LU, or once "new" saved)
 
 function newAttribute() {
   return { name: "", prompt: "", type: "STRING", length: CustomLuModel.DEFAULT_LENGTH, locked: false };
@@ -176,7 +176,7 @@ function renderBlock(b, index) {
   if (b.attributes.some((a) => a.locked)) {
     const note = document.createElement("p");
     note.className = "lu-note";
-    note.textContent = mode === "library" ? "Library LUs are saved once and not changed." : EXISTING_NOTE;
+    note.textContent = EXISTING_NOTE;
     wrap.appendChild(note);
   }
 
@@ -221,12 +221,10 @@ function renderBlock(b, index) {
     wrap.appendChild(label);
   }
 
-  if (mode !== "library") {
-    const add = document.createElement("button");
-    add.textContent = "Add attribute";
-    add.onclick = () => { b.attributes.push(newAttribute()); render(); };
-    wrap.appendChild(add);
-  }
+  const add = document.createElement("button");
+  add.textContent = "Add attribute";
+  add.onclick = () => { b.attributes.push(newAttribute()); render(); };
+  wrap.appendChild(add);
 
   const problems = document.createElement("ul");
   problems.className = "lu-problems";
@@ -247,7 +245,7 @@ function refreshProblems() {
       ul.appendChild(li);
     }
   });
-  els.save.disabled = mode !== "new" || !!savedLu || !blocks.length || problemsOf(blocks[0]).length > 0;
+  els.save.disabled = !["new", "library"].includes(mode) || !blocks.length || problemsOf(blocks[0]).length > 0;
 }
 
 function render() {
@@ -265,17 +263,21 @@ function lusToDeploy() {
   return chosen.map(definitionOf);
 }
 
+const saveLabel = () => (libraryId ? "Update library" : "Save to library");
+
 async function save() {
   els.save.disabled = true;
-  els.save.textContent = "Saving…";
-  const response = await send({ type: "CL_CREATE", lu: definitionOf(blocks[0]), masterPassword: "" });
-  els.save.textContent = "Save to library";
+  const updating = !!libraryId;
+  els.save.textContent = updating ? "Updating…" : "Saving…";
+  const lu = definitionOf(blocks[0]);
+  const response = await send(updating ? { type: "CL_UPDATE", id: libraryId, lu, masterPassword: "" } : { type: "CL_CREATE", lu, masterPassword: "" });
+  els.save.textContent = saveLabel();
   if (!response.ok) { refreshProblems(); return showError(explainLocked(response), true); }
-  savedLu = response.lu;
-  els.save.hidden = true;
-  els.saved.textContent = `Saved "${response.lu.name}" to your library (side panel: Custom LUs). The form stays open — Deploy sends it to an IFS instance.`;
+  libraryId = response.lu.id;
+  els.save.textContent = saveLabel();
+  els.saved.textContent = `${updating ? "Updated" : "Saved"} "${response.lu.name}" in your library (side panel: Custom LUs). The form stays open — edit and Update library again, or Deploy to an IFS instance.`;
   els.saved.hidden = false;
-  showNotice(`Saved "${response.lu.name}" to your library.`);
+  showNotice(`${updating ? "Updated" : "Saved"} "${response.lu.name}" in your library.`);
   chrome.runtime.sendMessage({ type: "CL_LIBRARY_CHANGED" }).catch(() => {});
   refreshProblems();
 }
@@ -283,7 +285,7 @@ async function save() {
 /** Save is offered only when the GitHub library can be reached (repo, token and login set in Basic Data). */
 async function offerSave() {
   const response = await send({ type: "CL_LIBRARY", masterPassword: "" });
-  if (response.ok) { els.save.hidden = false; return; }
+  if (response.ok) { els.save.textContent = saveLabel(); els.save.hidden = false; return; }
   els.saveHint.textContent = `Saving to the library isn't possible yet: ${explainLocked(response)} (GitHub settings are in Basic Data.) Deploy still works.`;
   els.saveHint.hidden = false;
 }
@@ -293,8 +295,13 @@ async function loadLibrary(id) {
   if (!response.ok) return showError(explainLocked(response), true);
   const lu = response.lus.find((x) => x.id === id);
   if (!lu) return showError(`Library LU "${id}" was not found — it may belong to another GitHub user.`, true);
-  blocks = [block(lu, { nameLocked: true, attributesLocked: true })];
+  libraryId = lu.id;
+  blocks = [block(lu)];
   els.title.textContent = `Library LU: ${lu.name}`;
+  els.modeHint.textContent = "Edit the name, prompt and attributes, then Update library (GitHub). Deploy sends the current form to an IFS instance.";
+  els.save.onclick = save;
+  els.save.textContent = saveLabel();
+  els.save.hidden = false;
   render();
 }
 
