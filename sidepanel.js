@@ -84,7 +84,7 @@ for (const group of document.querySelectorAll(".tab-group")) {
 document.addEventListener("click", (e) => { if (!e.target.closest(".tab-group")) closeTabMenus(); });
 
 let initialTab = "tracker";
-try { initialTab = TABS.includes(localStorage.getItem(TAB_KEY)) ? localStorage.getItem(TAB_KEY) : "tracker"; } catch { /* default */ }
+try { initialTab = TABS.includes(localStorage.getItem(TAB_KEY)) && localStorage.getItem(TAB_KEY) !== "permission-sets" ? localStorage.getItem(TAB_KEY) : "tracker"; } catch { /* default */ }
 showTab(initialTab);
 
 // Another part of Buddy asks for a tab (the Pin Step button in the Designer's step window opens the Pin step tab).
