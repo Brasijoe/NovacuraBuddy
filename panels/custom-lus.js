@@ -28,7 +28,19 @@ function buildClLibraryRow(lu) {
   openBtn.className = "btn-ghost";
   openBtn.textContent = "Edit";
   openBtn.onclick = () => openClEditor(`mode=library&id=${encodeURIComponent(lu.id)}`);
-  head.append(name, count, deployBtn, openBtn);
+  const deleteBtn = document.createElement("button");
+  deleteBtn.className = "btn-ghost";
+  deleteBtn.textContent = "Delete";
+  deleteBtn.title = "Deletes the saved LU from the GitHub library. A deployed LU in IFS is not touched.";
+  deleteBtn.onclick = async () => {
+    if (!confirm(`Delete "${lu.name}" from the GitHub library?\n\nThe saved definition is removed. An LU already deployed in IFS stays as it is.`)) return;
+    deleteBtn.disabled = true;
+    const response = await send({ type: "CL_DELETE", id: lu.id, masterPassword: "" });
+    if (!response.ok) { deleteBtn.disabled = false; return showError(explainLocked(response), true); }
+    showNotice(`Deleted "${lu.name}" from the library.`);
+    await refreshClLibrary();
+  };
+  head.append(name, count, deployBtn, openBtn, deleteBtn);
 
   const form = document.createElement("div");
   form.hidden = true;
