@@ -6,10 +6,12 @@ const SP_MAX = 6;
 const sp = { on: true, size: 12, pins: [], open: null, flow: null, tabId: null, timer: null };
 
 function spEsc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
-function spSave() { return chrome.storage.local.set({ [SP_KEY]: { on: sp.on, size: sp.size, pins: sp.pins } }); }
+function spSave() { return chrome.storage.local.set({ [SP_KEY]: { on: sp.on, size: sp.size, pins: sp.pins, flow: sp.flow } }); }
 
 async function spReadOpenStep() {
-  const tabs = await chrome.tabs.query({ url: "https://build.novacura.com/*" });
+  // The Designer tab of this window first (the side panel belongs to it), any other window's after that.
+  let tabs = await chrome.tabs.query({ url: "https://build.novacura.com/*", currentWindow: true });
+  if (!tabs.length) tabs = await chrome.tabs.query({ url: "https://build.novacura.com/*" });
   const tab = tabs.find((t) => t.active) || tabs[0];
   if (!tab) return { error: "No Flow Designer tab is open." };
   try {
@@ -77,9 +79,11 @@ const spPins = () => sp.pins.filter((p) => p.flow === sp.flow);
 async function spPoll() {
   if (document.getElementById("panel-step-pin").hidden) return;
   const { step, error, flow, tabId } = await spReadOpenStep();
-  const flowChanged = flow !== sp.flow;
-  sp.open = step || null; sp.flow = flow || null; sp.tabId = tabId || null;
-  if (flowChanged) spRender();
+  // Switching to a tab that is not a Designer (or the Designer not answering) keeps the last flow, so its pins stay listed.
+  const nextFlow = flow || sp.flow;
+  const flowChanged = nextFlow !== sp.flow;
+  sp.open = step || null; sp.flow = nextFlow; sp.tabId = tabId || null;
+  if (flowChanged) { spRender(); spSave(); }
   const note = document.getElementById("spOpenNote");
   const btn = document.getElementById("spPinBtn");
   if (error) note.textContent = error;
@@ -123,7 +127,16 @@ function spRender() {
 
 function initStepPinPanel() {
   chrome.storage.local.get(SP_KEY).then(({ [SP_KEY]: st }) => {
-    if (st) { sp.on = st.on !== false; sp.size = st.size || 12; sp.pins = st.pins || []; }
+    if (st) { sp.on = st.on !== false; sp.size = st.size || 12; sp.pins = st.pins || []; sp.flow = st.flow || null; }
+    spRender();
+  });
+  // Another side panel (other window) changed the pins: pick that up.
+  chrome.storage.onChanged.addListener((changes, area) => {
+    const change = area === "local" && changes[SP_KEY];
+    if (!change || !change.newValue) return;
+    const st = change.newValue;
+    if (JSON.stringify(st.pins || []) === JSON.stringify(sp.pins) && st.on === sp.on && st.size === sp.size) return;
+    sp.on = st.on !== false; sp.size = st.size || 12; sp.pins = st.pins || [];
     spRender();
   });
   document.getElementById("spOn").addEventListener("change", (e) => { sp.on = e.target.checked; spSave(); spRender(); spPoll(); });
@@ -191,5 +204,5 @@ function initStepPinPanel() {
   });
 }
 
-function spOnShow() { spPoll(); clearInterval(sp.timer); sp.timer = setInterval(spPoll, 2000); }
+function spOnShow() { spRender(); spPoll(); clearInterval(sp.timer); sp.timer = setInterval(spPoll, 2000); }
 function spOnHide() { clearInterval(sp.timer); }
