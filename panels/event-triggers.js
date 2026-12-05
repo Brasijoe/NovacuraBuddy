@@ -153,7 +153,7 @@ async function etLoadMapping() {
   if (!a || !ev || !baseUrl) { card.hidden = true; return; }
   card.hidden = false;
   etEl("etMapHint").textContent = "Reading the automation's input and the event's columns…";
-  const inputs = await send({ type: "ET_AUTOMATION_INPUTS", automationId: a.id, orgId: et.orgId });
+  const inputs = await send({ type: "ET_AUTOMATION_INPUTS", automationId: a.id, itemId: a.itemId, orgId: et.orgId });
   if (token !== etMapToken) return;
   if (!inputs.ok) { etEl("etMapHint").textContent = inputs.error; return; }
   const cols = await send({ type: "ET_EVENT_COLUMNS", baseUrl, eventLuName: ev.luName, eventId: ev.id, variables: inputs.variables.map((v) => v.name) });
