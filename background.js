@@ -1056,7 +1056,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const { [LAST_FLOW_ORG_KEY]: lastOrgId } = await chrome.storage.local.get(LAST_FLOW_ORG_KEY);
           const orgId = message.orgId || (designerTabState ? designerTabState.orgId : lastOrgId);
           if (!orgId || !flowToken.get()) throw new Error("Open a flow in the Flow Designer tab first: the input is read from Flow.");
-          return sendResponse({ ok: true, ...(await EventTriggers.listAutomationInputs({ flowFetch: boundFlowFetch(), orgId, automationId: message.automationId })) });
+          return sendResponse({ ok: true, ...(await EventTriggers.listAutomationInputs({ flowFetch: boundFlowFetch(), orgId, automationId: message.automationId, itemId: message.itemId })) });
         }
         case "ET_EVENT_COLUMNS": { // Event Triggers: the columns of an IFS event, with their activation state (read-only)
           const client = IfsClient.forInstance({ instanceStore, baseUrl: message.baseUrl, masterKey: await masterKey() });
