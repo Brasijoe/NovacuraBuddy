@@ -69,7 +69,7 @@ async function ccLoad() {
   cc.collapsed = new Set();
   const { active } = ccStructure();
   // Everything with something to update; the branches that are already up to date are greyed and left unticked.
-  cc.selected = new Set(cc.plan.items.filter((i) => !i.missing && i.id !== cc.plan.rootId && active.get(i.id)).map((i) => i.id));
+  cc.selected = new Set(cc.plan.items.filter((i) => !i.missing && (i.id !== cc.plan.rootId || (i.dirty && !ccIsProduct(i))) && active.get(i.id)).map((i) => i.id));
   cc.message = (ccItem(cc.plan.rootId) || {}).lastCommitMessage || "";
   cc.deploy = new Set();
   cc.prodOk = false;
@@ -84,6 +84,15 @@ chrome.runtime.onMessage.addListener((message) => {
   const status = ccEl("ccRoot").querySelector(".ft-env-status");
   if (status) status.textContent = `Scanning flow ${Math.min(cc.progress.current + 1, cc.progress.total)} of ${cc.progress.total}: ${cc.progress.name}`;
 });
+
+/** The open asset is committed by the run too when it has uncommitted changes. Apps, pages and
+ *  automations are not (committing them from here blanked them: commit those in the Designer),
+ *  and a save-only run never touches it. */
+const ccRootCommittable = () => {
+  const r = cc.plan && ccItem(cc.plan.rootId);
+  return !!(r && !r.missing && r.dirty && !ccIsProduct(r) && cc.mode === "commit");
+};
+const ccRunnable = (i) => i.id !== cc.plan.rootId || ccRootCommittable();
 
 /** Flows and automations of the tree that a run would commit: the ones that can be deployed. */
 const ccDeployables = () => (cc.plan && cc.mode === "commit" ? cc.plan.items.filter((i) => uiDeployable(i) && cc.selected.has(i.id)) : []);
@@ -121,7 +130,7 @@ function ccRender() {
   root.appendChild(uiH("div", { className: "lf-label" },
     uiH("h2", { textContent: "Used by" }),
     uiH("span", { className: "list-count", textContent: items.length === 1 ? "Nothing uses it" : ccPlural(items.length - 1, "asset uses it", "assets use it") }),
-    uiH("button", { type: "button", className: "btn-ghost", textContent: "All", title: "Tick every asset", onclick: () => { cc.selected = new Set(cc.plan.items.filter((i) => !i.missing && i.id !== cc.plan.rootId).map((i) => i.id)); ccRender(); } }),
+    uiH("button", { type: "button", className: "btn-ghost", textContent: "All", title: "Tick every asset", onclick: () => { cc.selected = new Set(cc.plan.items.filter((i) => !i.missing && ccRunnable(i)).map((i) => i.id)); ccRender(); } }),
     uiH("button", { type: "button", className: "btn-ghost", textContent: "None", title: "Untick every asset", onclick: () => { cc.selected = new Set(); ccRender(); } }),
     infoTip("The open asset at the top and, branching below it, the flows that use it, and the flows that use those. All are ticked; unticking one leaves out its whole branch. The run goes bottom to top: the open asset first, then each flow above it, pointed at the new versions below it. Hover a row for details."),
     uiH("button", { type: "button", className: "btn-ghost", textContent: "Copy scan info", title: "Copies what was scanned (every asset, its package and whether it was read) to send to the developer",
@@ -134,7 +143,7 @@ function ccRender() {
   root.appendChild(ccRenderMode());
   if (cc.mode === "commit") root.appendChild(ccRenderDeploy());
 
-  const chosen = items.filter((i) => cc.selected.has(i.id) && i.id !== cc.plan.rootId);
+  const chosen = items.filter((i) => cc.selected.has(i.id) && ccRunnable(i));
   const envCount = cc.mode === "commit" ? cc.deploy.size : 0;
   const blockedByProd = cc.mode === "commit" && ccDeployProd().length > 0 && !cc.prodOk;
   const busy = !!(cc.run && cc.run.running);
@@ -297,7 +306,7 @@ function ccRenderDeploy() {
 async function ccRun() {
   if (cc.run && cc.run.running) return;
   // A module has nothing to save without a commit, so a save-only run leaves it out.
-  const items = cc.plan.items.filter((i) => cc.selected.has(i.id) && i.id !== cc.plan.rootId && (cc.mode === "commit" || i.type !== "module"));
+  const items = cc.plan.items.filter((i) => cc.selected.has(i.id) && ccRunnable(i) && (cc.mode === "commit" || i.type !== "module"));
   const run = { done: new Map(), failed: null, running: true, finished: false, deployRows: [], commit: cc.mode === "commit" };
   cc.run = run;
   ccRender();
