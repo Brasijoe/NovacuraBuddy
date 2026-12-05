@@ -627,7 +627,8 @@ async function ftOpen(pkg, mode) {
     return;
   }
   if (t && t.fromOtherTab) ftEl("ftTargetHint").appendChild(ftChip(`From open tab: ${t.tabTitle}`, "info", "Preselected from another open Designer tab"));
-  await ftFillPackages(ftEl("ftPackage"), ftEl("ftOrg").value, t && t.orgId === ftEl("ftOrg").value ? t.packageId : null);
+  const tabPackage = t && t.orgId === ftEl("ftOrg").value ? t.packageId : null;
+  await ftFillPackages(ftEl("ftPackage"), ftEl("ftOrg").value, tabPackage || (pkg.source && pkg.source.packageId) || null);
   await ftLoadPlan();
 }
 
@@ -787,6 +788,8 @@ async function ftRunImport() {
   if (!ftPlan) return;
   const updates = ftPlan.assets.filter((row) => ftChoices[row.id] === "update" || (ftChoices[row.id] === "regenerate" && row.existing)).map((row) => row.existing.name);
   if (updates.length && !confirm(`Update makes ${updates.join(", ")} in the target match the file: steps and arrows that are not in the file are deleted. Other flows using them see the change. Continue?`)) return;
+  if (!ftEl("ftPackage").value && ftPlan.assets.some((r) => r.isRoot && ftChoices[r.id] === "create" && ftPkg.assets[r.id] && ftPkg.assets[r.id].type !== "module") &&
+    !confirm("No target package is chosen, so the new flow is created outside every package and will not show up in the Designer. Continue anyway?")) return;
   const names = {};
   for (const row of ftPlan.assets.filter((r) => r.isRoot && ftChoices[r.id] === "create")) {
     names[row.id] = (ftNames[row.id] || "").trim();
