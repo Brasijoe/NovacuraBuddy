@@ -356,6 +356,30 @@ async function handleFlowPropertiesPreflight({ moduleName: requested } = {}) {
   }
 }
 
+/** The last committed version's source of a module, or null when the head is the committed one. */
+async function readCommittedModuleSource(flowFetch, orgId, assetId) {
+  const info = await FlowModules.getModuleAsset({ flowFetch, orgId, packageId: null, assetId });
+  const head = info.mainBranch && info.mainBranch.headVersionId;
+  const designer = await FlowDesignerTab.getDesignerData({ flowFetch, orgId, itemId: assetId });
+  const committedId = designer && designer.lastCommittedVersionId;
+  if (!committedId || committedId === head) return null;
+  return FlowTransfer.readModuleSource({ flowFetch, orgId, assetId, versionId: committedId });
+}
+
+/** CL_FLOW_PROPERTIES_LOAD: whether the org's FlowProperties module exists (probe) and the Custom LUs it holds,
+ *  for the LU editor's "Load Flow Properties". The head's source plus any block only the committed version has. */
+async function handleFlowPropertiesLoad({ probe, prefix }) {
+  const { orgId, flowFetch } = await flowPropertiesContext();
+  const asset = await FlowModules.findExistingModule({ flowFetch, orgId, packageId: null, projectionName: FlowPropertiesModule.MODULE_NAME });
+  if (!asset) return { exists: false, lus: [] };
+  if (probe) return { exists: true, lus: [] };
+  const head = await FlowModules.getModuleSource({ flowFetch, orgId, packageId: null, assetId: asset.id });
+  let committed = null;
+  try { committed = await readCommittedModuleSource(flowFetch, orgId, asset.id); } catch (e) { /* head only */ }
+  const { source } = FlowPropertiesModule.recoverFromCommitted(head, committed);
+  return { exists: true, lus: FlowPropertiesModule.luDefinitionsFromModule(source, { prefix }) };
+}
+
 async function handleFlowPropertiesModule({ baseUrl, luNames, masterPassword, moduleName: requested }) {
   const { orgId, flowFetch } = await flowPropertiesContext();
   const tab = { orgId };
@@ -380,6 +404,8 @@ async function handleFlowPropertiesModule({ baseUrl, luNames, masterPassword, mo
       if (!asset) return null;
       return { asset, source: await FlowModules.getModuleSource({ flowFetch, orgId: tab.orgId, packageId: null, assetId: asset.id }) };
     },
+    // The head version can read back empty or stale; the last committed version is the safety net for LUs imported earlier.
+    readCommitted: (asset) => readCommittedModuleSource(flowFetch, tab.orgId, asset.id),
     commit: async (source, existingAsset) => {
       const asset = existingAsset || await FlowModules.createModuleAsset({ flowFetch, orgId: tab.orgId, packageId: null, projectionName: moduleName });
       await FlowModules.commitModuleCode({ flowFetch, orgId: tab.orgId, packageId: null, assetId: asset.id, flowScriptCode: source });
@@ -816,6 +842,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return sendResponse({ ok: true, orgId: (await flowPropertiesContext()).orgId });
         case "QR_PROJECTION_MODULE":
           return sendResponse({ ok: true, result: await handleQuickReportsModule(message) });
+        case "CL_FLOW_PROPERTIES_LOAD":
+          return sendResponse({ ok: true, ...(await handleFlowPropertiesLoad(message)) });
         case "CL_FLOW_PROPERTIES_MODULE":
           return sendResponse({ ok: true, ...(await handleFlowPropertiesModule(message)) });
         case "CL_DEPLOY": {

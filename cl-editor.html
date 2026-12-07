@@ -23,6 +23,8 @@
         </div>
         <div id="importRow" hidden>
           <label class="btn-like">Choose Flow properties file (.json) <input id="importFile" type="file" accept=".json,application/json" hidden /></label>
+          <button id="loadModuleBtn" type="button" class="btn-like" hidden>Load Flow Properties</button>
+          <span id="loadModuleTip" class="info-tip" data-tip="Loads every Custom LU of the FlowProperties module in your Flow organisation into this form, with the names and attributes the module uses, ready to deploy to another IFS environment. Only shown when that module exists." hidden></span>
         </div>
         <div id="luBlocks"></div>
         <div class="editor-actions">
