@@ -354,7 +354,9 @@ async function initLoadModule() {
   } catch { return; }
   els.loadModule.hidden = false;
   els.loadModuleTip.hidden = false;
-  els.loadModule.onclick = async () => {
+  els.loadModule.onclick = loadFromModule;
+  if (params.get("load") === "module") loadFromModule(); // opened from the side panel's Load Flow Properties button
+  async function loadFromModule() {
     els.loadModule.disabled = true;
     els.modeHint.textContent = "Loading the FlowProperties module from Flow…";
     try {
@@ -369,7 +371,7 @@ async function initLoadModule() {
     } finally {
       els.loadModule.disabled = false;
     }
-  };
+  }
 }
 
 function start() {

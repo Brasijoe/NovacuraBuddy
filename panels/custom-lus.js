@@ -156,8 +156,20 @@ async function fillClInstances() {
   if (instances.some((i) => i.baseUrl === previous)) select.value = previous;
 }
 
+/** Shows "Load Flow Properties" only when the Flow organisation has a FlowProperties module. */
+async function refreshClLoadFlowProps() {
+  const button = document.getElementById("clLoadFlowPropsBtn");
+  try {
+    const probe = await send({ type: "CL_FLOW_PROPERTIES_LOAD", probe: true });
+    button.hidden = !(probe && probe.ok && probe.exists);
+  } catch {
+    button.hidden = true;
+  }
+}
+
 function refreshCustomLus() {
   clLoadedOnce = true;
+  refreshClLoadFlowProps();
   refreshClLibrary();
   fillClInstances();
 }
@@ -166,7 +178,8 @@ function initCustomLusPanel() {
   chrome.runtime.onMessage.addListener((message) => { if (message && message.type === "CL_LIBRARY_CHANGED" && clLoadedOnce) refreshClLibrary(); });
   document.getElementById("clNewBtn").onclick = () => openClEditor("mode=new");
   document.getElementById("clImportBtn").onclick = () => openClEditor("mode=import");
+  document.getElementById("clLoadFlowPropsBtn").onclick = () => openClEditor("mode=import&load=module");
   document.getElementById("clLibrarySearch").oninput = renderClLibrary;
-  document.getElementById("clRefreshBtn").onclick = () => { refreshClLibrary(); refreshClEnvironment(); };
+  document.getElementById("clRefreshBtn").onclick = () => { refreshClLibrary(); refreshClEnvironment(); refreshClLoadFlowProps(); };
   document.getElementById("clInstanceSelect").onchange = refreshClEnvironment;
 }
