@@ -208,6 +208,12 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     li.textContent = ok
       ? `✓ Module ${label} ${module.isNew ? "created or updated" : "updated"} with ${response.included.join(", ")} (${response.lus.length} LU(s) in it).`
       : `✗ Module ${label} — no LU could be added; nothing was changed.`;
+    if (ok && response.refreshed && response.refreshed.length) {
+      const note = document.createElement("div");
+      note.className = "cl-warning";
+      note.textContent = `ℹ Regenerated with create/update/delete functions (they had read access only): ${response.refreshed.join(", ")}.`;
+      li.appendChild(note);
+    }
     if (ok && response.recovered && response.recovered.length) {
       const note = document.createElement("div");
       note.className = "cl-warning";
