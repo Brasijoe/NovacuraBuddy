@@ -76,9 +76,35 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     emptySetsText: "No customer permission sets on this instance — the LU deploys without grants.",
     onChange: (ready) => { deployBtn.disabled = deploying || !ready; results.innerHTML = ""; }
   });
-  container.append(moduleBox, actions, results);
+  // Import-mode options: skip LUs that already match IFS, or only update the Flow module (no LU is touched).
+  const optionsBox = document.createElement("div");
+  optionsBox.className = "cl-module";
+  optionsBox.hidden = !offerFlowPropertiesModule;
+  const checkbox = (text, tip) => {
+    const label = document.createElement("label");
+    label.className = "checkbox-row";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    label.append(input, " ", text);
+    if (tip) { const t = document.createElement("span"); t.className = "info-tip"; t.dataset.tip = tip; label.append(" ", t); }
+    return { label, input };
+  };
+  const onlyChangedOpt = checkbox("Only deploy LUs with changes", "Skips an LU that already exists on the instance with all its attributes, approved and published. Its module functions are still updated when a module is chosen.");
+  const moduleOnlyOpt = checkbox("Only update the Flow module (don't deploy the LUs)", "Nothing is created or changed in IFS: the module is generated from the projections that already exist on the instance.");
+  const moduleOnlyWarning = document.createElement("p");
+  moduleOnlyWarning.className = "cl-warning";
+  moduleOnlyWarning.textContent = "⚠ The LUs are not created or changed in IFS. An LU that does not exist on this instance yet cannot be added to the module and is reported as not added.";
+  moduleOnlyWarning.hidden = true;
+  moduleOnlyOpt.input.onchange = () => {
+    moduleOnlyWarning.hidden = !moduleOnlyOpt.input.checked;
+    onlyChangedOpt.input.disabled = moduleOnlyOpt.input.checked;
+    deployBtn.textContent = moduleOnlyOpt.input.checked ? "Update module" : "Deploy";
+  };
+  optionsBox.append(onlyChangedOpt.label, moduleOnlyOpt.label, moduleOnlyWarning);
+  container.append(optionsBox, moduleBox, actions, results);
 
   function summary(outcome) {
+    if (outcome.unchanged) return "already up to date, skipped";
     const parts = [];
     parts.push(outcome.createdLu ? "LU created" : "LU existed");
     parts.push(outcome.created.length ? `${outcome.created.length} attribute(s) added` : "no new attributes");
@@ -245,6 +271,8 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     if (!granted) return onError(`Permission for ${origin} was not granted — can't deploy there.`);
     const module = chosenModule();
     if (module && module.error) return onError(module.error);
+    const moduleOnly = offerFlowPropertiesModule && moduleOnlyOpt.input.checked;
+    if (moduleOnly && !module) return onError("Choose the Flow module to update (or untick “Only update the Flow module”).");
     if (module) {
       deploying = true;
       deployBtn.disabled = true;
@@ -252,8 +280,12 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
       const ready = await send({ type: "CL_FLOW_PROPERTIES_PREFLIGHT", moduleName: module.name === DEFAULT_MODULE ? undefined : module.name });
       deploying = false;
       deployBtn.disabled = false;
-      deployBtn.textContent = "Deploy";
+      deployBtn.textContent = moduleOnly ? "Update module" : "Deploy";
       if (!ready.ok) return onError(explainLocked(ready));
+    }
+    if (moduleOnly) {
+      results.innerHTML = "";
+      return buildFlowPropertiesModule(baseUrl, lus.map((l) => ({ name: String(l.name || "").trim(), ok: true })), module);
     }
     const showProgress = renderProgress(lus);
     const deployId = crypto.randomUUID();
@@ -266,7 +298,7 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     deployBtn.textContent = "Deploying…";
     let response;
     try {
-      response = await send({ type: "CL_DEPLOY", baseUrl, lus, permissionSetIds: picker.selectedIds(), masterPassword: "", deployId });
+      response = await send({ type: "CL_DEPLOY", baseUrl, lus, permissionSetIds: picker.selectedIds(), masterPassword: "", deployId, onlyChanged: offerFlowPropertiesModule && onlyChangedOpt.input.checked });
     } finally {
       chrome.runtime.onMessage.removeListener(onProgress);
       deploying = false;

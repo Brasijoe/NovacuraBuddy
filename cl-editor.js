@@ -364,7 +364,7 @@ async function initLoadModule() {
       if (!response.ok) return showError(explainLocked(response), true);
       if (!response.lus.length) { els.modeHint.textContent = ""; return showError("The FlowProperties module has no LU with attributes.", true); }
       blocks = response.lus.map((lu) => block(lu, { source: lu.source }));
-      els.modeHint.textContent = `${blocks.length} LU(s) from the FlowProperties module. Attribute names come from the module's field names (upper case, no underscores unless Flow kept them); check them before deploying. Imported LUs are not saved to the library.`;
+      els.modeHint.textContent = `${blocks.length} LU(s) from the FlowProperties module. Names are shown without the LU prefix (it is added again on deploy). Attribute names come from the module's field names (upper case, no underscores unless Flow kept them); check them before deploying. Imported LUs are not saved to the library.`;
       render();
     } catch (err) {
       showError(err.message, true);
