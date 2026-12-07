@@ -62,7 +62,7 @@
           <div class="tab-menu-row"><button id="tab-module-compare" class="tab-item" role="tab">Module Compare</button><span class="info-tip" data-tip="After an IFS upgrade: generates every IFS module of an organisation or package fresh from the upgraded IFS instance, diffs it against the module in Flow and shows which functions and types your flows use are affected, rated by severity. Modules can be updated from the results."></span></div>
           <div class="tab-menu-row"><button id="tab-event-triggers" class="tab-item" role="tab">Event Triggers</button><span class="info-tip" data-tip="Triggers a Flow automation from an IFS event. Pick an automation with an active webhook, the IFS instance and an event; the tab then creates the XSLT transformer C_XML_TO_JSON_FLAT (once per IFS instance, an existing one is kept; it flattens the IFS XML into one-level JSON), the routing address (pointing at the automation), the routing rule (application message, the event as message function, the queue), the event action and the event parameters (the automation input variables mapped to event columns) in IFS. Nothing is created before you confirm the preview, existing objects are reused and nothing is ever deleted."></span></div>
           <div class="tab-menu-row"><button id="tab-step-pin" class="tab-item" role="tab">Pin Step</button><span class="info-tip" data-tip="Keeps a read-only copy of the step window open in the Flow Designer (its code and settings) here in the side panel, so you can look at it while you edit another step. Nothing is changed in the flow or the Designer."></span></div>
-          <div class="tab-menu-row"><button id="tab-flow-analysis" class="tab-item" role="tab">Flow Analysis <span class="wip-tag">WIP</span></button><span class="info-tip" data-tip="Shows what changed in the open flow, and in everything it uses, since the version deployed on an environment (Test, Prod…): changed assets with their versions, changed steps, and field by field what differs, with a line diff for scripts. Read-only."></span></div>
+          <div class="tab-menu-row"><button id="tab-flow-analysis" class="tab-item" role="tab">Flow Analysis <span class="wip-tag">WIP</span></button><span class="info-tip" data-tip="Analyses a flow, a package or a whole organisation: errors and warnings per step (with a link into the Designer), phrases and translations, the IFS projections, PL/SQL APIs, views and tables the flows use (APPs10 table with Excel/CSV export), a text search across every flow, and a version comparison (deployed versions per environment, older versions, unsaved changes) down to the changed steps and fields in each asset. Read-only."></span></div>
           <div class="tab-menu-row"><button id="tab-commit-chain" class="tab-item" role="tab">Commit Dependencies</button><span class="info-tip" data-tip="Commits the open flow and everything it uses, bottom to top: modules and sub-flows first, then the flows that use them, each pointing at the new versions below. You see what needs a commit first and can undo every commit. Optionally deploys afterwards."></span></div>
         </div>
       </div>
@@ -527,25 +527,48 @@
     <section id="panel-flow-analysis" role="tabpanel" hidden>
       <div class="cm-toolbar">
         <span id="faSessionHint" class="api-hint" hidden></span>
-        <button id="faRefreshBtn" class="btn-ghost" title="Read the open flow and its assets again">&#8635; Refresh</button>
+        <button id="faRefreshBtn" class="btn-ghost" title="Read the open flow again">&#8635; Refresh</button>
       </div>
       <div class="cm-card">
-        <div class="section-head"><h2>1. Open flow</h2><span class="info-tip" data-tip="The flow open in the Flow Designer tab, with the organisation and package. Together with every asset it uses (modules, components, sub-flows, at any depth) it is what gets compared."></span></div>
+        <div class="section-head"><h2>1. What to analyse</h2><span class="info-tip" data-tip="The flow open in the Flow Designer tab (with its organisation and package), a package of that organisation, or the whole organisation. A flow is analysed together with every component and module it uses; a package with every application and page in it. Nothing is changed."></span></div>
         <dl id="faContext" class="fa-ctx" hidden>
           <dt>Organisation</dt><dd id="faOrg"></dd>
           <dt>Flow</dt><dd id="faFlow"></dd>
-          <dt>Package</dt><dd id="faPackage"></dd>
+          <dt>Package</dt><dd id="faPackageName"></dd>
         </dl>
-        <p id="faOpenHint" class="api-hint">Open an app, page or automation in the Flow Designer.</p>
+        <p id="faOpenHint" class="api-hint">Open a flow in the Flow Designer, or pick a package below.</p>
+        <label class="cm-field">Scope
+          <select id="faScope" data-plain>
+            <option value="item">The open flow</option>
+            <option value="package">A package</option>
+            <option value="org">The organisation (hierarchy)</option>
+          </select>
+        </label>
+        <label class="cm-field" id="faPackageField" hidden>Package <select id="faPackage"></select></label>
+        <label class="fa-check"><input type="checkbox" id="faIgnoreSys" checked /> Ignore _SYS packages <span class="info-tip" data-tip="Leaves out calls to IFS framework packages whose name ends in _SYS (Client_SYS, Error_SYS, …) in the PL/SQL API lists and the APPs10 table."></span></label>
+        <button id="faAnalyseBtn" class="btn-primary" disabled>Analyse</button>
       </div>
-      <div class="cm-card" id="faEnvCard">
-        <div class="section-head"><h2>2. Compare with</h2><span class="info-tip" data-tip="The environment whose deployed version the open flow is compared with. Only reads: the deployed version, the versions of everything it uses, and their content. Nothing is changed or deployed."></span></div>
-        <label class="cm-field">Environment <select id="faEnv" disabled></select></label>
-        <label class="fa-check"><input type="checkbox" id="faIgnoreSys" checked /> Ignore _SYS packages <span class="info-tip" data-tip="Leaves out assets of packages whose name starts with _SYS (system packages)."></span></label>
-        <p id="faEnvNote" class="api-hint" hidden></p>
-        <button id="faCompareBtn" class="btn-primary" disabled>Compare with deployed version</button>
+      <div class="cm-card">
+        <div class="section-head"><h2>2. Search text</h2><span class="info-tip" data-tip="Searches every flow, component, page and module below the chosen scope: names, step labels, every text in a step (SQL, scripts, texts, conditions), phrases with their translations and module source. Click a step in the results to show it in the Designer."></span></div>
+        <form id="faSearchForm" class="fa-search" autocomplete="off">
+          <input id="faSearchQ" type="search" placeholder="Search text" aria-label="Search text" />
+          <button id="faSearchBtn" type="submit" class="btn-primary" disabled>Search</button>
+        </form>
+        <div class="fa-checks">
+          <label class="fa-check"><input type="checkbox" id="faSearchCase" /> Match case</label>
+          <label class="fa-check"><input type="checkbox" id="faSearchWord" /> Whole word</label>
+        </div>
       </div>
-      <div class="cm-card" id="faResult" hidden></div>
+      <div class="cm-card" id="faVersionsCard">
+        <div class="section-head"><h2>3. Versions and export</h2><span class="info-tip" data-tip="Compare the open flow with the version deployed on each environment, with any older committed version, or with the last commit (unsaved changes): changed steps, arrows, phrases, modules and, inside every changed asset, what differs, with a line diff for scripts. Export downloads the flow with everything it uses as a zip of JSON and FlowScript files. Only reads."></span></div>
+        <p id="faVersionsNote" class="api-hint" hidden></p>
+        <div class="fa-buttons">
+          <button id="faVersionsBtn" class="btn-primary" disabled>Compare versions</button>
+          <button id="faOlderBtn" class="btn-primary" hidden>Compare with current version</button>
+          <button id="faExportBtn" class="btn-ghost" disabled>Export .zip</button>
+        </div>
+      </div>
+      <div id="faResult" class="fa-result" hidden></div>
     </section>
 
     <section id="panel-step-pin" role="tabpanel" hidden>
@@ -637,7 +660,14 @@
     <script src="panels/classic-migration.js"></script>
     <script src="panels/flow-ui.js"></script>
     <script src="panels/commit-chain.js"></script>
-    <script src="lib/flow-analysis.js"></script>
+    <script src="lib/flow-analysis/analysis.js"></script>
+    <script src="lib/flow-analysis/render.js"></script>
+    <script src="lib/flow-analysis/diff.js"></script>
+    <script src="lib/flow-analysis/export.js"></script>
+    <script src="lib/flow-analysis/flow-export.js"></script>
+    <script src="lib/flow-analysis/hub.js"></script>
+    <script src="lib/flow-analysis/tree.js"></script>
+    <script src="lib/flow-analysis/search.js"></script>
     <script src="panels/flow-analysis.js"></script>
     <script src="panels/module-compare.js"></script>
     <script src="panels/flow-docs.js"></script>

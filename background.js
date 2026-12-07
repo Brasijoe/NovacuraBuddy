@@ -17,7 +17,6 @@ importScripts(
   "lib/flow-step-sql.js",
   "lib/flow-commit-chain.js",
   "lib/flow-environments.js",
-  "lib/flow-analysis.js",
   "lib/flow-token.js",
   "lib/ifs-client.js",
   "lib/ifs-permissions.js",
@@ -258,6 +257,7 @@ async function refreshDesignerTabState() {
     tabId: activeTab.id,
     orgId: parsed.orgId,
     itemId: parsed.itemId,
+    versionId: ((/\/versions\/([^/?#]+)/.exec(String(activeTab.url || ""))) || [])[1] || null, // an older version open in the Designer
     packageId: samePlace ? designerTabState.packageId : null,
     packageResolved: samePlace ? !!designerTabState.packageResolved : false
   };
@@ -270,6 +270,77 @@ chrome.tabs.onRemoved.addListener(() => refreshDesignerTabState());
 chrome.windows.onFocusChanged.addListener((windowId) => {
   if (windowId !== chrome.windows.WINDOW_ID_NONE) refreshDesignerTabState();
 });
+
+/* Flow Analysis: one read-only proxy for the side panel. Only GETs, plus the two lookups that are POSTs but only read
+   (versions/batch and deploymentoverview). Never anything that saves, commits, deploys or deletes. */
+const FA_READ_POST = /\/(?:version\/api\/v2\/organization\/[^/]+\/versions\/batch|application\/api\/v2\/organisations\/[^/]+\/packages\/[^/]+\/deploymentoverview)$/;
+async function faHub({ path, text, json }) {
+  const token = flowToken.get();
+  if (!token) return { ok: false, status: 401, error: "No Novacura Flow session found yet — open or interact with a Flow tab (build.novacura.com) first." };
+  const p = String(path || "");
+  if (!p.startsWith("/admin/") || p.includes("..") || /[\s\\]/.test(p)) return { ok: false, status: 0, error: "Flow Analysis only reads from the Flow admin API." };
+  const post = json !== undefined;
+  if (post && !FA_READ_POST.test(p.split("?")[0])) return { ok: false, status: 0, error: "Flow Analysis only makes read-only calls." };
+  const headers = { Authorization: `Bearer ${token}`, "X-Origin": "FlowApplication", Accept: text ? "*/*" : "application/json" };
+  const res = await fetch(FlowConnectRest.FLOW_CONNECT_BASE_URL + p, post ? { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(json) } : { headers });
+  if (res.status === 401) flowToken.clear();
+  if (!res.ok) return { ok: false, status: res.status, error: `HTTP ${res.status} for ${p}` };
+  return { ok: true, status: res.status, body: text ? await res.text() : await res.json() };
+}
+
+/* Flow Analysis: show a step in the Designer. With that flow open in the front Designer tab the Designer's own service is
+   called (content/designer-hook.js) or its step link is applied in place; otherwise the flow opens at the step in a new tab
+   that gets a copy of the Hub tab's session storage, so it does not ask to sign in again. */
+const FA_SEED_URL = "https://build.novacura.com/admin/design/assets/appsettings.json";
+function faStepUrl(orgId, itemId, step, path) {
+  const u = new URL(`https://build.novacura.com/admin/design/designer/organizations/${encodeURIComponent(orgId)}/items/${encodeURIComponent(itemId)}`);
+  if (step) u.searchParams.set("item", step);
+  if (step && path) u.searchParams.set("docPath", path);
+  return u.toString();
+}
+async function faOpenSignedIn(url, fromTab) {
+  const t = await chrome.tabs.create({ url: fromTab ? FA_SEED_URL : url, index: fromTab ? fromTab.index + 1 : undefined });
+  if (!fromTab) return;
+  try {
+    const [seed] = await chrome.scripting.executeScript({ target: { tabId: fromTab.id }, func: () => JSON.stringify(Object.entries(sessionStorage)) });
+    if (!seed || !seed.result) throw new Error("no session to copy");
+    await new Promise((resolve) => {
+      const done = () => { chrome.tabs.onUpdated.removeListener(on); clearTimeout(timer); resolve(); };
+      const on = (id, change) => { if (id === t.id && change.status === "complete") done(); };
+      const timer = setTimeout(done, 15000);
+      chrome.tabs.onUpdated.addListener(on);
+      chrome.tabs.get(t.id).then((x) => { if (x.status === "complete" && x.url && x.url.startsWith(FA_SEED_URL)) done(); }, () => {});
+    });
+    await chrome.scripting.executeScript({ target: { tabId: t.id }, args: [seed.result, url], func: (s, u) => {
+      for (const [k, v] of JSON.parse(s)) { try { sessionStorage.setItem(k, v); } catch { /* full */ } }
+      location.replace(u);
+    } });
+  } catch { await chrome.tabs.update(t.id, { url }).catch(() => {}); }
+}
+async function faGotoStep({ orgId, itemId, stepId, path }) {
+  const url = faStepUrl(orgId, itemId, stepId, path);
+  const here = designerTabState && designerTabState.itemId === itemId && !designerTabState.versionId ? designerTabState.tabId : null;
+  if (stepId && here) {
+    try {
+      const [r] = await chrome.scripting.executeScript({ target: { tabId: here }, world: "MAIN", args: [stepId, path ? String(path).split(".") : []], func: (id, p) => !!(window.__ncFlowAnalysis && window.__ncFlowAnalysis.goto(id, p)) });
+      if (r && r.result) { await chrome.tabs.update(here, { active: true }); return { ok: true, how: "designer" }; }
+    } catch { /* fall through to the step link */ }
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: here }, world: "MAIN", args: [url], func: (u) => {
+        const cur = new URL(location.href), next = new URL(u);
+        cur.searchParams.delete("item"); cur.searchParams.delete("docPath"); cur.searchParams.delete("start");
+        for (const [k, v] of next.searchParams) cur.searchParams.set(k, v);
+        history.pushState(history.state, "", cur.toString());
+        window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+      } });
+      await chrome.tabs.update(here, { active: true });
+      return { ok: true, how: "link" };
+    } catch { await chrome.tabs.update(here, { url }).catch(() => {}); return { ok: true, how: "reload" }; }
+  }
+  const [hub] = await chrome.tabs.query({ url: "https://build.novacura.com/*" });
+  await faOpenSignedIn(url, hub || null);
+  return { ok: true, how: "new tab" };
+}
 
 function boundFlowFetch() {
   const token = flowToken.get();
@@ -934,7 +1005,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         case "FLOW_CONTEXT": { // the open flow and the organisation the tab starts on
           const { [LAST_FLOW_ORG_KEY]: lastOrgId } = await chrome.storage.local.get(LAST_FLOW_ORG_KEY);
-          return sendResponse({ ok: true, orgId: designerTabState ? designerTabState.orgId : lastOrgId || null, itemId: designerTabState ? designerTabState.itemId : null, hasFlowToken: !!flowToken.get() });
+          return sendResponse({ ok: true, orgId: designerTabState ? designerTabState.orgId : lastOrgId || null, itemId: designerTabState ? designerTabState.itemId : null, versionId: designerTabState ? designerTabState.versionId || null : null, hasFlowToken: !!flowToken.get() });
         }
         case "FLOW_ENVIRONMENTS": { // the org's environments, and where the given flows are deployed
           const flowFetch = boundFlowFetch();
@@ -968,52 +1039,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const onProgress = (current, total, name) => chrome.runtime.sendMessage({ type: "CC_PROGRESS", orgId: message.orgId, current, total, name }).catch(() => {});
           return sendResponse({ ok: true, plan: await FlowCommitChain.plan({ flowFetch: boundFlowFetch(), orgId: message.orgId, rootId: message.rootId, scanResult: await assetScan(message.orgId, true), log, onProgress }) });
         }
-        // Flow Analysis (read-only): the open flow against the version deployed on an environment.
-        case "FA_ROOT": { // the open flow, the assets it uses (any depth) and the organisation's environments
-          const flowFetch = boundFlowFetch();
-          const designer = await FlowDesignerTab.getDesignerData({ flowFetch, orgId: message.orgId, itemId: message.itemId });
-          const scanResult = await assetScan(message.orgId);
-          const index = new Map(scanResult.assets.map((a) => [a.id, a]));
-          let packageId = null;
-          try { packageId = await FlowDesignerTab.resolvePackageId({ flowFetch, orgId: message.orgId, itemId: message.itemId }); } catch { /* global item */ }
-          let product = null;
-          if (packageId) {
-            const res = await flowFetch(`/admin/application/api/v2/organisations/${message.orgId}/packages/${packageId}/products/${message.itemId}`).catch(() => null);
-            product = res && res.ok ? await res.json().catch(() => null) : null;
-          }
-          const known = index.get(message.itemId) || {};
-          const pkg = (scanResult.packages || []).find((p) => p.id === packageId);
-          const assets = (designer.assets || []).map((r) => { const a = index.get(r.assetId) || {}; return { assetId: r.assetId, assetVersion: r.assetVersion, usedIndirectly: !!r.usedIndirectly, name: a.name || r.assetId, type: a.type || "", packageName: a.packageName || "" }; });
-          const environments = await FlowEnvironments.listEnvironments({ flowFetch, orgId: message.orgId });
-          const names = Object.fromEntries(scanResult.assets.map((a) => [a.id, { name: a.name, type: a.type }]));
-          return sendResponse({ ok: true, root: {
-            id: message.itemId, name: (product && product.name) || known.name || "", type: (product && product.type) || known.type || "", packageId, packageName: pkg ? pkg.name : "",
-            headVersionId: (product && product.mainBranch && product.mainBranch.headVersionId) || (known.mainBranch && known.mainBranch.headVersionId) || null
-          }, assets, environments: environments.filter((e) => e.type !== "dev"), names });
-        }
-        case "FA_DEPLOYED": { // the version of the flow deployed on one environment, and what it uses
-          const r = await FlowAnalysis.readDeployed({ flowFetch: boundFlowFetch(), orgId: message.orgId, packageId: message.packageId, productId: message.itemId, env: message.env, versionOverride: message.versionId || null });
-          return sendResponse({ ok: true, versionId: r.versionId, assets: r.assets, tried: r.tried });
-        }
-        case "FA_ASSET": { // one asset at two versions: its changed steps (flow, component) or code (module)
-          const flowFetch = boundFlowFetch();
-          const { orgId, assetId, fromVersion, toVersion, headVersionId, assetType: type } = message;
-          const out = { assetId, fromVersion, toVersion, steps: [], arrows: 0, root: [], code: null, tried: [] };
-          const infos = await FlowAnalysis.readVersionInfos({ flowFetch, orgId, itemId: assetId, versionIds: [fromVersion, toVersion].filter(Boolean) }).catch(() => ({}));
-          out.info = infos;
-          if (type === "module") {
-            const [a, b] = await Promise.all([fromVersion ? FlowAnalysis.readModuleCode({ flowFetch, orgId, itemId: assetId, versionId: fromVersion }) : "", toVersion ? FlowAnalysis.readModuleCode({ flowFetch, orgId, itemId: assetId, versionId: toVersion }) : ""]);
-            out.code = a === b ? [] : FlowAnalysis.collapsedDiff(a, b);
-            return sendResponse({ ok: true, result: out });
-          }
-          const [a, b] = await Promise.all([
-            fromVersion ? FlowAnalysis.readVersionDesigner({ flowFetch, orgId, itemId: assetId, versionId: fromVersion, headVersionId, tried: out.tried }) : null,
-            toVersion ? FlowAnalysis.readVersionDesigner({ flowFetch, orgId, itemId: assetId, versionId: toVersion, headVersionId, tried: out.tried }) : null
-          ]);
-          if ((fromVersion && !a) || (toVersion && !b)) { out.unreadable = true; return sendResponse({ ok: true, result: out }); }
-          Object.assign(out, FlowAnalysis.diffDesigners(a, b));
-          return sendResponse({ ok: true, result: out });
-        }
+        // Flow Analysis (read-only): the side panel loads flows, versions and deployments through this one proxy.
+        case "FA_HUB": return sendResponse(await faHub(message));
+        case "FA_GOTO_STEP": return sendResponse(await faGotoStep(message));
         case "CC_SHAPE": { // read-only: how a designer item stores its content (key names, sizes, step types; no content)
           const d = await FlowDesignerTab.getDesignerData({ flowFetch: boundFlowFetch(), orgId: message.orgId, itemId: message.itemId });
           const describe = (v, depth) => {
