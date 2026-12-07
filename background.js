@@ -380,6 +380,15 @@ async function handleFlowPropertiesModule({ baseUrl, luNames, masterPassword, mo
       if (!asset) return null;
       return { asset, source: await FlowModules.getModuleSource({ flowFetch, orgId: tab.orgId, packageId: null, assetId: asset.id }) };
     },
+    // The head version can read back empty or stale; the last committed version is the safety net for LUs imported earlier.
+    readCommitted: async (asset) => {
+      const info = await FlowModules.getModuleAsset({ flowFetch, orgId: tab.orgId, packageId: null, assetId: asset.id });
+      const head = info.mainBranch && info.mainBranch.headVersionId;
+      const designer = await FlowDesignerTab.getDesignerData({ flowFetch, orgId: tab.orgId, itemId: asset.id });
+      const committedId = designer && designer.lastCommittedVersionId;
+      if (!committedId || committedId === head) return null;
+      return FlowTransfer.readModuleSource({ flowFetch, orgId: tab.orgId, assetId: asset.id, versionId: committedId });
+    },
     commit: async (source, existingAsset) => {
       const asset = existingAsset || await FlowModules.createModuleAsset({ flowFetch, orgId: tab.orgId, packageId: null, projectionName: moduleName });
       await FlowModules.commitModuleCode({ flowFetch, orgId: tab.orgId, packageId: null, assetId: asset.id, flowScriptCode: source });

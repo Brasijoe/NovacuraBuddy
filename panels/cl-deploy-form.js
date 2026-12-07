@@ -208,6 +208,12 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     li.textContent = ok
       ? `✓ Module ${label} ${module.isNew ? "created or updated" : "updated"} with ${response.included.join(", ")} (${response.lus.length} LU(s) in it).`
       : `✗ Module ${label} — no LU could be added; nothing was changed.`;
+    if (ok && response.recovered && response.recovered.length) {
+      const note = document.createElement("div");
+      note.className = "cl-warning";
+      note.textContent = `ℹ The module's draft had lost ${response.recovered.length} earlier LU(s); restored from its last committed version: ${response.recovered.join(", ")}.`;
+      li.appendChild(note);
+    }
     for (const f of response.failed) {
       const warn = document.createElement("div");
       warn.className = "cl-warning";
