@@ -1,4 +1,6 @@
 const TAB_KEY = "activeTab";
+const SPLIT_KEY = "splitTab";
+let splitTab = null; // second tab shown below the first (split view)
 const TABS = ["tracker", "recorder", "quick-reports", "custom-lus", "flow-deps", "flow-docs", "api-modules", "flows", "classic-migration", "step-recorder", "module-compare", "commit-chain", "flow-analysis", "permission-check", "entity-check", "event-triggers", "step-pin", "permission-sets", "basic-data"];
 
 function showTab(name) {
@@ -19,21 +21,29 @@ function showTab(name) {
   document.getElementById("sideNavHandle").setAttribute("aria-expanded", "false");
   if (document.activeElement && document.getElementById("sideNav").contains(document.activeElement)) document.activeElement.blur();
   try { localStorage.setItem(TAB_KEY, name); } catch { /* per-viewer convenience only */ }
+  if (splitTab === name) setSplit(null); // the tab is already open in the second pane: close that pane
+  applySplit();
+  runOnShow(name);
+  if (splitTab) runOnShow(splitTab);
+  if (name !== "step-recorder" && splitTab !== "step-recorder" && typeof srOnHide === "function") srOnHide();
+  if (name !== "step-pin" && splitTab !== "step-pin") spOnHide();
+}
+
+function runOnShow(name) {
   if (name === "quick-reports" && !qrLoadedOnce) refreshQuickReports();
   if (name === "quick-reports") qruOnShow();
   if (name === "custom-lus" && !clLoadedOnce) refreshCustomLus();
   if (name === "flow-deps") fdOnShow();
   if (name === "flow-docs") fdocOnShow();
   if (name === "module-compare") mcOnShow();
-  if (name === "step-recorder") srOnShow(); else if (typeof srOnHide === "function") srOnHide();
+  if (name === "step-recorder") srOnShow();
   if (name === "commit-chain") ccOnShow();
   if (name === "flow-analysis") faOnShow();
   if (name === "classic-migration") cmOnShow();
   if (name === "event-triggers") etOnShow();
   if (name === "entity-check") ecOnShow();
-  if (name === "step-pin") spOnShow(); else spOnHide();
+  if (name === "step-pin") spOnShow();
 }
-
 // Tab icons in front of every tab in the menus.
 for (const tab of TABS) {
   const item = document.getElementById(`tab-${tab}`);
@@ -194,3 +204,76 @@ setInterval(() => { refreshProjections(); refreshLockStatus(); refreshUnmatchedH
   chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c[KEY]) { hidden = new Set(c[KEY].newValue || []); apply(); } });
   apply();
 })();
+
+
+// Split view: a second tab shows below the open one, each in its own scrolling pane. Started with the split button in the sidebar; remembered.
+function setSplit(name) {
+  splitTab = name;
+  try { if (name) localStorage.setItem(SPLIT_KEY, name); else localStorage.removeItem(SPLIT_KEY); } catch { /* convenience only */ }
+}
+
+function applySplit() {
+  const main = TABS.find((t) => !document.getElementById(`panel-${t}`).hidden);
+  if (splitTab && splitTab === main) splitTab = null;
+  document.body.classList.toggle("split-on", !!splitTab);
+  const bar = document.getElementById("splitBar");
+  for (const tab of TABS) {
+    const panel = document.getElementById(`panel-${tab}`);
+    panel.classList.toggle("pane-main", !!splitTab && tab === main);
+    panel.classList.toggle("pane-split", !!splitTab && tab === splitTab);
+    if (splitTab && tab === splitTab) panel.hidden = false;
+    document.getElementById(`tab-${tab}`).classList.toggle("is-split", tab === splitTab);
+    const btn = document.getElementById(`split-${tab}`);
+    if (btn) btn.setAttribute("aria-pressed", String(tab === splitTab));
+  }
+  bar.hidden = !splitTab;
+  if (splitTab) {
+    const item = document.getElementById(`tab-${splitTab}`);
+    document.getElementById("splitIcon").innerHTML = tabIconSvg(splitTab);
+    document.getElementById("splitName").textContent = [...item.childNodes].find((n) => n.nodeType === 3).textContent.trim();
+  }
+}
+
+{
+  for (const tab of TABS) {
+    const btn = document.getElementById(`tab-${tab}`), row = btn.closest(".tab-menu-row");
+    if (!row) continue; // Settings has no split button
+    const sp = document.createElement("button");
+    sp.type = "button"; sp.id = `split-${tab}`; sp.className = "tab-split-btn"; sp.setAttribute("aria-pressed", "false");
+    sp.title = "Show this tab next to the open one (split view)";
+    sp.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/></svg>';
+    sp.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const main = TABS.find((t) => !document.getElementById(`panel-${t}`).hidden);
+      setSplit(splitTab === tab || tab === main ? null : tab);
+      showTab(main);
+    });
+    row.insertBefore(sp, btn.nextSibling);
+  }
+  document.getElementById("splitClose").addEventListener("click", () => { setSplit(null); showTab(TABS.find((t) => !document.getElementById(`panel-${t}`).hidden)); });
+  let saved = null;
+  try { saved = localStorage.getItem(SPLIT_KEY); } catch { /* ignore */ }
+  if (saved && TABS.includes(saved)) { splitTab = saved; const main = TABS.find((t) => !document.getElementById(`panel-${t}`).hidden); if (main) showTab(main); }
+}
+
+// Drag the divider (the split bar) to resize the two panes; the ratio is remembered.
+{
+  const bar = document.getElementById("splitBar");
+  const RATIO_KEY = "splitRatio";
+  const setRatio = (r) => document.body.style.setProperty("--split-main", String(Math.min(0.85, Math.max(0.15, r))));
+  try { const r = parseFloat(localStorage.getItem(RATIO_KEY)); if (r > 0) setRatio(r); } catch { /* default */ }
+  bar.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("#splitClose")) return;
+    e.preventDefault();
+    bar.setPointerCapture(e.pointerId);
+    document.body.classList.add("split-drag");
+    const top = document.querySelector(".pane-main").getBoundingClientRect().top, bottom = window.innerHeight - 8;
+    const move = (ev) => setRatio((ev.clientY - top) / Math.max(1, bottom - top - bar.offsetHeight));
+    const up = () => {
+      bar.removeEventListener("pointermove", move); bar.removeEventListener("pointerup", up); bar.removeEventListener("pointercancel", up);
+      document.body.classList.remove("split-drag");
+      try { localStorage.setItem(RATIO_KEY, document.body.style.getPropertyValue("--split-main")); } catch { /* convenience only */ }
+    };
+    bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", up); bar.addEventListener("pointercancel", up);
+  });
+}

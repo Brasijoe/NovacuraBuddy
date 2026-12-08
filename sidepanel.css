@@ -992,3 +992,27 @@ input.ft-filter:focus-visible { border-color: var(--accent); outline: none; }
 .side-nav.is-pinned .side-nav-body { transform: none; visibility: visible; box-shadow: none; width: 240px; transition: none; }
 .side-nav.is-pinned .side-nav-handle { display: none; }
 body.nav-pinned { padding-right: 240px; }
+
+/* Split view: two tabs at once, each pane scrolls on its own */
+body.split-on { height: 100vh; overflow: hidden; }
+body.split-on .pane-main { flex: var(--split-main, 0.5) 1 0; }
+body.split-on .pane-split { flex: calc(1 - var(--split-main, 0.5)) 1 0; }
+body.split-on .pane-main, body.split-on .pane-split {  min-height: 0; overflow-y: auto; }
+body.split-on .pane-main { order: 1; }
+body.split-on #splitBar { order: 2; }
+body.split-on .pane-split { order: 3; }
+.split-bar { display: flex; align-items: center; gap: 8px; margin: 4px calc(-1 * var(--space-3)); padding: 6px var(--space-3); border-top: 2px solid var(--accent); background: var(--surface-raised); font-weight: 700; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.split-bar[hidden] { display: none; }
+.split-close { margin-left: auto; padding: 0 8px; font-size: 16px; line-height: 1.4; background: transparent; border-radius: 6px; }
+.tab-split-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border-radius: 6px; background: transparent; color: var(--muted, inherit); opacity: .55; }
+.tab-split-btn:hover, .tab-split-btn[aria-pressed="true"] { opacity: 1; color: var(--accent); }
+.tab-item.is-split { box-shadow: inset 3px 0 0 var(--accent); }
+body.split-on .pane-main, body.split-on .pane-split { min-height: 0 !important; }
+
+.split-bar { cursor: row-resize; touch-action: none; user-select: none; }
+.split-bar::before { content: ""; position: absolute; left: 50%; top: -1px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--accent); }
+.split-bar { position: relative; }
+.split-close { cursor: pointer; }
+body.split-drag { cursor: row-resize; }
+body.split-drag [role="tabpanel"] { pointer-events: none; }
+.tab-split-btn, .tab-split-btn:hover:not(:disabled) { border: 0; }
