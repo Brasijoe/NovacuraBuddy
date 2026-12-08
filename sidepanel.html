@@ -210,6 +210,13 @@
       <div class="section-head"><h2>On an IFS instance</h2><span class="info-tip" data-tip="Custom LUs that already exist on the chosen instance. Add attributes opens the editor for that LU; Module creates the Flow module for the LU's projection and activates it in the open flow."></span></div>
       <select id="clInstanceSelect"></select>
       <div id="clEnvHint" class="empty-state" hidden></div>
+      <div id="clModuleBar" class="cl-module" hidden>
+        <div class="section-head"><h3>Flow module from these LUs</h3><span class="info-tip" data-tip="Builds or updates a Flow module in the organisation's App Library from the LUs ticked below, without importing or deploying anything: for each LU its readable Set with create, update and delete functions is generated from its projection on this instance. Needs a Flow Designer tab opened once. An existing FlowProperties module keeps the LUs it already has."></span></div>
+        <label class="fd-default"><input type="checkbox" id="clModuleAll" /> Select all LUs</label>
+        <input id="clModuleName" type="text" value="FlowProperties" autocomplete="off" aria-label="Flow module name" />
+        <button id="clModuleBtn" class="btn-primary" disabled>Create / update module</button>
+        <div id="clModuleResult" class="empty-state" hidden></div>
+      </div>
       <ul id="clEnvList" class="qr-list"></ul>
     </section>
 
