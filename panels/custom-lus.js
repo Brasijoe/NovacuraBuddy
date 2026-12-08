@@ -78,7 +78,7 @@ async function refreshClLibrary() {
   list.innerHTML = "";
   clOpenForm = null;
   clLibraryLus = [];
-  if (!response.ok) return clHint("clLibraryHint", `${explainLocked(response)} (GitHub settings are in Basic Data.)`);
+  if (!response.ok) return clHint("clLibraryHint", `${explainLocked(response)} (GitHub settings are in Settings.)`);
   clLibraryLus = response.lus;
   renderClLibrary();
 }
@@ -149,7 +149,7 @@ async function fillClInstances() {
   select.innerHTML = "";
   if (!response.ok) return clHint("clEnvHint", response.error);
   const instances = response.instances.slice().sort((a, b) => a.name.localeCompare(b.name));
-  if (!instances.length) { select.hidden = true; return clHint("clEnvHint", "No IFS instances yet — add one in Basic Data."); }
+  if (!instances.length) { select.hidden = true; return clHint("clEnvHint", "No IFS instances yet — add one in Settings."); }
   select.hidden = false;
   select.append(new Option("Choose an IFS instance…", ""));
   for (const instance of instances) select.append(new Option(instance.name, instance.baseUrl));

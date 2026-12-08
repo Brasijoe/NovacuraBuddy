@@ -5,10 +5,10 @@
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
-    <!-- The slim bar (icon + name of the open tab) is all that shows by default. The header, the master password
-         row and the tabs open while the mouse is over the top of the panel (or the bar is clicked / focused). -->
+    <!-- The slim bar (icon + name of the open tab) is all that shows by default. The header and the master password
+         row open while the mouse is over the top of the panel (or the bar is clicked / focused). -->
     <div class="hdr-wrap" id="hdrWrap">
-      <button type="button" id="slimBar" class="slim-bar" aria-expanded="false" title="Move the mouse here to show the header and the tabs">
+      <button type="button" id="slimBar" class="slim-bar" aria-expanded="false" title="Move the mouse here to show the header">
         <span id="slimIcon" class="slim-icon"></span><span id="slimName" class="slim-name"></span>
         <span id="slimLock" class="slim-lock" hidden>Locked</span><span class="slim-grip" aria-hidden="true"></span>
       </button>
@@ -34,13 +34,22 @@
         <button id="resetPasswordCancel" type="button">Cancel</button>
       </div>
 
-      <!-- Tabs are grouped into menus that open on hover, click or keyboard focus. To add a tab,
-           put its button into a group's .tab-menu (or straight into the nav) and its id into TABS. -->
-      <nav class="tabs" role="tablist">
+      </div>
+    </div>
+
+    <div id="error" class="banner banner-error" hidden title="Click to dismiss"></div>
+    <div id="notice" class="banner banner-success" hidden></div>
+    <div id="unmatchedHosts"></div>
+    <div id="updateBanner" class="banner banner-success update-banner" hidden></div>
+
+    <!-- Side navigation: all tabs, grouped, in a sidebar at the right edge. Only a thin strip shows; it opens while the mouse is at the very right
+         (or the strip is clicked / focused). To add a tab, put its button into a group's .tab-menu and its id into TABS (sidepanel.js) and panels/tab-icons.js. -->
+    <aside class="side-nav" id="sideNav">
+      <button type="button" id="sideNavHandle" class="side-nav-handle" aria-expanded="false" aria-controls="sideNavBody" title="Move the mouse to the right edge to show the tabs"><span class="side-nav-grip" aria-hidden="true"></span></button>
+      <div class="side-nav-body" id="sideNavBody">
+        <nav class="tabs" role="tablist" aria-label="Tabs">
         <div class="tab-group">
-          <button class="tab tab-group-btn" aria-haspopup="true" aria-expanded="false">
-            IFS Functions<span class="tab-caret" aria-hidden="true"></span>
-          </button>
+          <div class="tab-group-title">IFS Functions</div>
           <div class="tab-menu">
             <div class="tab-menu-row"><button id="tab-tracker" class="tab-item" role="tab">Projection Tracker</button><span class="info-tip" data-tip="Lists the IFS projections your IFS pages call on the selected instance. Switch one on to create its Flow module (if needed) and add it to the flow open in the Designer tab."></span></div>
             <div class="tab-menu-row"><button id="tab-recorder" class="tab-item" role="tab">Traffic Recorder</button><span class="info-tip" data-tip="Records the IFS projection calls your browser tabs make, with requests and responses. Open a session in the viewer to filter the calls, drop redundant ones and create a Flow asset from them."></span></div>
@@ -53,9 +62,7 @@
           </div>
         </div>
         <div class="tab-group">
-          <button class="tab tab-group-btn" aria-haspopup="true" aria-expanded="false">
-            Flow Functions<span class="tab-caret" aria-hidden="true"></span>
-          </button>
+          <div class="tab-group-title">Flow Functions</div>
           <div class="tab-menu">
             <div class="tab-menu-row"><button id="tab-api-modules" class="tab-item" role="tab">API Modules</button><span class="info-tip" data-tip="Turns an OpenAPI 3.x or Swagger 2.0 description into a Flowscript module and adds it to the flow open in the Designer tab."></span></div>
             <div class="tab-menu-row"><button id="tab-flows" class="tab-item" role="tab">Import/Export</button><span class="info-tip" data-tip="Export flows and whole packages with the modules and sub-flows they use, import such a file, or copy them straight to another organisation or package. For each module you choose to use, update or create it in the target; imported modules are committed; flows are saved with all their steps and committed by you in the Designer."></span></div>
@@ -69,15 +76,10 @@
             <div class="tab-menu-row"><button id="tab-commit-chain" class="tab-item" role="tab">Commit Dependencies</button><span class="info-tip" data-tip="Commits the open flow and everything it uses, bottom to top: modules and sub-flows first, then the flows that use them, each pointing at the new versions below. You see what needs a commit first and can undo every commit. Optionally deploys afterwards."></span></div>
           </div>
         </div>
-        <button id="tab-basic-data" class="tab" role="tab">Basic Data</button>
+        <div class="tab-group tab-group-solo"><button id="tab-basic-data" class="tab-item tab-group-title" role="tab">Settings</button></div>
       </nav>
       </div>
-    </div>
-
-    <div id="error" class="banner banner-error" hidden title="Click to dismiss"></div>
-    <div id="notice" class="banner banner-success" hidden></div>
-    <div id="unmatchedHosts"></div>
-    <div id="updateBanner" class="banner banner-success update-banner" hidden></div>
+    </aside>
 
     <section id="panel-tracker" role="tabpanel" hidden>
       <div class="section-head">
@@ -160,7 +162,7 @@
         <button id="qrRefreshBtn">Refresh</button>
       </div>
       <div class="list-toolbar">
-        <span class="section-head"><span class="list-count" id="qrCount"></span><span class="info-tip" data-tip="Each report is a SQL file in your own folder of the GitHub repo set in Basic Data. Group them in expandable folders, e.g. one per customer: create a folder with New folder, then drag reports onto it (folders are remembered in this browser profile and do not change the repo). Deploy creates or updates the Quick Report on an IFS instance and grants the permission sets you tick. Module, shown once a report is deployed, creates the Flow module for it and activates it in the open flow."></span></span>
+        <span class="section-head"><span class="list-count" id="qrCount"></span><span class="info-tip" data-tip="Each report is a SQL file in your own folder of the GitHub repo set in Settings. Group them in expandable folders, e.g. one per customer: create a folder with New folder, then drag reports onto it (folders are remembered in this browser profile and do not change the repo). Deploy creates or updates the Quick Report on an IFS instance and grants the permission sets you tick. Module, shown once a report is deployed, creates the Flow module for it and activates it in the open flow."></span></span>
         <span class="toolbar-buttons"><button id="qrNewFolderBtn">New folder</button><button id="qrNewBtn" class="btn-primary">New report</button></span>
       </div>
       <div id="qrNewFolderRow" class="qr-newfolder" hidden>
@@ -208,7 +210,7 @@
     </section>
 
     <section id="panel-flow-deps" role="tabpanel" hidden>
-      <div class="section-head"><h2>Select IFS instance</h2><span class="info-tip" data-tip="Choose the IFS instance (from Basic Data) and hit Scan. The scan reads routing addresses, active workflows (their BPMN diagrams), event actions and published page commands and finds every call to the addresses under Search for. The results open in a new tab, grouped per Flow endpoint. Large instances take a minute, since every active workflow diagram is downloaded. Read-only."></span></div>
+      <div class="section-head"><h2>Select IFS instance</h2><span class="info-tip" data-tip="Choose the IFS instance (from Settings) and hit Scan. The scan reads routing addresses, active workflows (their BPMN diagrams), event actions and published page commands and finds every call to the addresses under Search for. The results open in a new tab, grouped per Flow endpoint. Large instances take a minute, since every active workflow diagram is downloaded. Read-only."></span></div>
       <select id="fdInstanceSelect"></select>
       <div class="section-head"><h2>Search for</h2><span class="info-tip" data-tip="The addresses the scan looks for. Each entry matches anywhere inside a URL or text, so a part of an address works too (e.g. novacura.com or 10.49.101). Add as many as you need; untick the Novacura hosts to search only your own."></span></div>
       <label class="fd-default"><input type="checkbox" id="fdUseDefaults" checked /> run.novacura.com, app.novacura.com</label>
@@ -359,7 +361,7 @@
       <div id="mcOrgHint" class="empty-state" hidden></div>
       <div class="section-head"><h2>Package</h2><span class="info-tip" data-tip="All packages compares every module in the organisation. With one package, its modules and the global App Library modules are compared, and only that package's flows (plus App Library flows) are checked for where they are used."></span></div>
       <select id="mcPackageSelect"><option value="">All packages</option></select>
-      <div class="section-head"><h2>IFS instance</h2><span class="info-tip" data-tip="The upgraded IFS instance (from Basic Data). Each module that was generated from an IFS projection is generated again from this instance's metadata with Flow's code generator, then compared. Nothing is written to Flow or IFS by the scan."></span></div>
+      <div class="section-head"><h2>IFS instance</h2><span class="info-tip" data-tip="The upgraded IFS instance (from Settings). Each module that was generated from an IFS projection is generated again from this instance's metadata with Flow's code generator, then compared. Nothing is written to Flow or IFS by the scan."></span></div>
       <select id="mcInstanceSelect"></select>
       <button id="mcScanBtn" class="btn-primary fd-scan-btn" disabled>Scan</button>
       <div id="mcHint" class="empty-state" hidden></div>
@@ -393,7 +395,7 @@
       </div>
 
       <div class="cm-card">
-        <div class="section-head"><h2>4. IFS instance</h2><span class="info-tip" data-tip="The IFS instance (from Basic Data) the Classic flows talked to. Needed only for flows with IFS OData steps: their Flow modules are generated from this instance's metadata and committed into the package. Preselected from the Classic environment name."></span></div>
+        <div class="section-head"><h2>4. IFS instance</h2><span class="info-tip" data-tip="The IFS instance (from Settings) the Classic flows talked to. Needed only for flows with IFS OData steps: their Flow modules are generated from this instance's metadata and committed into the package. Preselected from the Classic environment name."></span></div>
         <select id="cmInstance"></select>
       </div>
 
@@ -425,7 +427,7 @@
         <input id="etKey" type="password" autocomplete="off" placeholder="Access key…" />
         <p id="etKeyHint" class="list-count"></p>
       </div>
-      <div class="section-head"><h2>IFS</h2><span class="info-tip" data-tip="The IFS instance (from Basic Data) that gets the routing address, rule and event action. It defaults to the instance selected in the other tabs."></span></div>
+      <div class="section-head"><h2>IFS</h2><span class="info-tip" data-tip="The IFS instance (from Settings) that gets the routing address, rule and event action. It defaults to the instance selected in the other tabs."></span></div>
       <select id="etInstance"></select>
       <div id="etIfsFields" hidden>
         <select id="etEvent"></select>
@@ -498,7 +500,7 @@
 
     <section id="panel-permission-sets" role="tabpanel" hidden>
       <div class="banner banner-warning"><span><strong>WIP:</strong> not tested against a live IFS. Reading is safe; creating permission sets and removing grants are not confirmed live. Try it on test instances first.</span></div>
-      <div class="section-head"><h2>Instances</h2><span class="info-tip" data-tip="Pick the two IFS instances from Basic Data. They are called A and B; in Copy and Sync you choose which one is the reference."></span></div>
+      <div class="section-head"><h2>Instances</h2><span class="info-tip" data-tip="Pick the two IFS instances from Settings. They are called A and B; in Copy and Sync you choose which one is the reference."></span></div>
       <select id="pscInstA" aria-label="Instance A"></select>
       <select id="pscInstB" aria-label="Instance B"></select>
       <div class="section-head"><h3>Permission sets</h3><span class="info-tip" data-tip="All customer permission sets of both instances (IFS-delivered ones are left out). The tag says where each exists. Tick as many as you like; the filter only narrows the list, and All / None act on the visible rows."></span></div>
@@ -594,6 +596,9 @@
     </section>
 
     <section id="panel-basic-data" role="tabpanel" hidden>
+      <div class="section-head"><h2>Tabs in the sidebar</h2><span class="info-tip" data-tip="Choose which tabs appear in the sidebar on the right. Unticked tabs are hidden until you tick them again. Settings is always shown. Your choice is saved in this browser."></span></div>
+      <div id="tabVisList" class="tab-vis-list"></div>
+      <hr class="section-divider" />
       <div class="section-head"><h2>IFS instances</h2><span class="info-tip" data-tip="The IFS environments Novacura Buddy works with. Click one to select it for the Projection Tracker tab; Test asks IFS for a fresh token. Client secrets are encrypted with your master password and stay in this browser."></span></div>
       <ul id="instanceList" class="instance-list"></ul>
       <div class="section-head"><h2 id="instanceFormTitle">Add instance</h2><span class="info-tip" data-tip="Fill in the fields to add an IFS environment. Click Edit on an instance above to change its name, URL, token endpoint or client ID; leave the client secret empty to keep the saved one. The master password is needed to check the connection."></span></div>
@@ -617,7 +622,7 @@
       </form>
       <button id="githubMoveBtn" class="btn-ghost" hidden title="One-time: move reports saved before per-user folders into your own folder">Move unowned reports into my folder</button>
       <hr class="section-divider" />
-      <div class="section-head"><h2>Backup &amp; restore</h2><span class="info-tip" data-tip="Saves your Basic Data (IFS instances, GitHub settings, master password check) and small settings to a file, and loads them back. Secrets stay encrypted with your master password in the file, so you need the same password after restoring. Make a backup before removing the extension or moving it to another folder or PC. Restoring replaces the matching settings on this browser."></span></div>
+      <div class="section-head"><h2>Backup &amp; restore</h2><span class="info-tip" data-tip="Saves your Settings (IFS instances, GitHub settings, master password check) and small settings to a file, and loads them back. Secrets stay encrypted with your master password in the file, so you need the same password after restoring. Make a backup before removing the extension or moving it to another folder or PC. Restoring replaces the matching settings on this browser."></span></div>
       <div class="search-row">
         <button id="backupExportBtn" class="btn-ghost">Export settings</button>
         <button id="backupImportBtn" class="btn-ghost">Restore from file…</button>

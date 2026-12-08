@@ -284,11 +284,11 @@ async function save() {
   refreshProblems();
 }
 
-/** Save is offered only when the GitHub library can be reached (repo, token and login set in Basic Data). */
+/** Save is offered only when the GitHub library can be reached (repo, token and login set in Settings). */
 async function offerSave() {
   const response = await send({ type: "CL_LIBRARY", masterPassword: "" });
   if (response.ok) { els.save.textContent = saveLabel(); els.save.hidden = false; return; }
-  els.saveHint.textContent = `Saving to the library isn't possible yet: ${explainLocked(response)} (GitHub settings are in Basic Data.) Deploy still works.`;
+  els.saveHint.textContent = `Saving to the library isn't possible yet: ${explainLocked(response)} (GitHub settings are in Settings.) Deploy still works.`;
   els.saveHint.hidden = false;
 }
 

@@ -283,9 +283,9 @@
     return result;
   }
 
-  /* --- Basic Data seam (NovacuraBuddy) ---
+  /* --- Settings seam (NovacuraBuddy) ---
    * IFS instances, credentials and the master password come from the extension's shared
-   * Basic Data store (lib/ifs-instances.js), which the Projection Tracker uses too. Same storage
+   * Settings store (lib/ifs-instances.js), which the Projection Tracker uses too. Same storage
    * keys as before; the store adds canonical instance keys, names, trimming and the connection
    * check. The prompts below (promptMasterPassword / promptIfsCredentials) stay the recorder's own
    * UI and hand their results to the store. Created lazily: chrome.* doesn't exist at require time
@@ -307,7 +307,7 @@
   }
 
   async function saveIfsInstance(ifsBaseUrl, authMethod, tokenEndpoint, clientId, secretPayload, masterKey) {
-    // Keep a name the user chose in Basic Data; the store defaults to the hostname only for a new instance.
+    // Keep a name the user chose in Settings; the store defaults to the hostname only for a new instance.
     const existing = await basicData().getInstance(ifsBaseUrl);
     await basicData().saveInstance(ifsBaseUrl, { name: existing ? existing.name : undefined, authMethod, tokenEndpoint, clientId, secretPayload }, masterKey);
   }

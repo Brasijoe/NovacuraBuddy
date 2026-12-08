@@ -6,18 +6,18 @@ function showTab(name) {
     document.getElementById(`tab-${tab}`).classList.toggle("is-active", tab === name);
     document.getElementById(`panel-${tab}`).hidden = tab !== name;
   }
-  for (const group of document.querySelectorAll(".tab-group")) {
-    const active = group.querySelector(".tab-item.is-active");
-    const btn = group.querySelector(".tab-group-btn");
-    btn.classList.toggle("is-active", !!active);
-    btn.title = active ? active.textContent : "";
+  for (const group of document.querySelectorAll(".tab-group")) { // the group of the open tab is marked in the sidebar
+    group.classList.toggle("has-active", !!group.querySelector(".tab-item.is-active"));
   }
-  // Slim bar at the top: icon + name of the open tab (the header and the tabs are hidden until the mouse is at the top).
+  // Slim bar at the top: icon + name of the open tab (the header is hidden until the mouse is at the top, the tabs until it is at the right edge).
   const openItem = document.getElementById(`tab-${name}`);
   document.getElementById("slimIcon").innerHTML = tabIconSvg(name);
   document.getElementById("slimName").textContent = [...openItem.childNodes].find((n) => n.nodeType === 3).textContent.trim();
-  document.getElementById("hdrWrap").classList.remove("is-open"); // a tab was picked: retract the header again
+  document.getElementById("hdrWrap").classList.remove("is-open"); // a tab was picked: retract the header and the sidebar again
   document.getElementById("slimBar").setAttribute("aria-expanded", "false");
+  document.getElementById("sideNav").classList.remove("is-open");
+  document.getElementById("sideNavHandle").setAttribute("aria-expanded", "false");
+  if (document.activeElement && document.getElementById("sideNav").contains(document.activeElement)) document.activeElement.blur();
   try { localStorage.setItem(TAB_KEY, name); } catch { /* per-viewer convenience only */ }
   if (name === "quick-reports" && !qrLoadedOnce) refreshQuickReports();
   if (name === "quick-reports") qruOnShow();
@@ -61,47 +61,22 @@ document.addEventListener("ifs-unlocked", () => {
   if (name === "custom-lus" && !clLoadedOnce) refreshCustomLus();
 });
 
-for (const tab of TABS) document.getElementById(`tab-${tab}`).addEventListener("click", () => { showTab(tab); closeTabMenus(); });
+for (const tab of TABS) document.getElementById(`tab-${tab}`).addEventListener("click", () => showTab(tab));
 
-// Tab group menus: hover opens them through CSS; click, Enter/Space and the arrow keys open them
-// here for touch and keyboard. After a pick the menu stays shut until the pointer leaves it.
-function closeTabMenus(except) {
-  for (const group of document.querySelectorAll(".tab-group")) {
-    if (group === except) continue;
-    group.classList.remove("is-open");
-    group.querySelector(".tab-group-btn").setAttribute("aria-expanded", "false");
-  }
-}
-function openTabMenu(group, focusItem) {
-  closeTabMenus(group);
-  group.classList.add("is-open");
-  group.classList.remove("is-suppressed");
-  group.querySelector(".tab-group-btn").setAttribute("aria-expanded", "true");
-  if (focusItem) (group.querySelector(".tab-item.is-active") || group.querySelector(".tab-item")).focus();
-}
-for (const group of document.querySelectorAll(".tab-group")) {
-  const btn = group.querySelector(".tab-group-btn");
-  const items = () => [...group.querySelectorAll(".tab-item")];
-  btn.addEventListener("click", () => {
-    if (group.classList.contains("is-open")) { closeTabMenus(); group.classList.add("is-suppressed"); }
-    else openTabMenu(group, false);
-  });
-  btn.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") { e.preventDefault(); openTabMenu(group, true); }
-  });
-  group.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { closeTabMenus(); group.classList.add("is-suppressed"); btn.focus(); return; }
-    const list = items();
-    const i = list.indexOf(document.activeElement);
+// Sidebar at the right edge: opens on hover through CSS; the strip opens it on click (touch, keyboard). Arrow keys move through the tabs.
+{
+  const nav = document.getElementById("sideNav"), handle = document.getElementById("sideNavHandle");
+  handle.addEventListener("click", () => { const open = nav.classList.toggle("is-open"); handle.setAttribute("aria-expanded", String(open)); });
+  nav.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { nav.classList.remove("is-open"); handle.setAttribute("aria-expanded", "false"); handle.blur(); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const list = [...nav.querySelectorAll(".tab-item")], i = list.indexOf(document.activeElement);
     if (i < 0) return;
-    if (e.key === "ArrowDown") { e.preventDefault(); list[(i + 1) % list.length].focus(); }
-    if (e.key === "ArrowUp") { e.preventDefault(); list[(i - 1 + list.length) % list.length].focus(); }
+    e.preventDefault();
+    list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length].focus();
   });
-  for (const item of items()) item.addEventListener("click", () => { group.classList.add("is-suppressed"); item.blur(); });
-  group.addEventListener("mouseleave", () => { group.classList.remove("is-suppressed"); closeTabMenus(); });
-  group.addEventListener("focusout", (e) => { if (!group.contains(e.relatedTarget)) group.classList.remove("is-open"); });
+  document.addEventListener("click", (e) => { if (!e.target.closest("#sideNav")) { nav.classList.remove("is-open"); handle.setAttribute("aria-expanded", "false"); } });
 }
-document.addEventListener("click", (e) => { if (!e.target.closest(".tab-group")) closeTabMenus(); });
 
 let initialTab = "tracker";
 try { initialTab = TABS.includes(localStorage.getItem(TAB_KEY)) ? localStorage.getItem(TAB_KEY) : "tracker"; } catch { /* default */ }
@@ -169,3 +144,48 @@ setInterval(() => { refreshProjections(); refreshLockStatus(); refreshUnmatchedH
     if (area === "local" && changes.clLabelsOn) clToggle.checked = !!changes.clLabelsOn.newValue;
   });
 }
+
+
+// Tab selection (Settings): unticked tabs are hidden in the sidebar; stored between sessions.
+(() => {
+  const KEY = "hiddenTabs";
+  const list = document.getElementById("tabVisList");
+  let hidden = new Set();
+  const nameOf = (tab) => [...document.getElementById(`tab-${tab}`).childNodes].find((n) => n.nodeType === 3)?.textContent.trim() || tab;
+  function apply() {
+    for (const tab of TABS) {
+      if (tab === "basic-data") continue;
+      const btn = document.getElementById(`tab-${tab}`);
+      (btn.closest(".tab-menu-row") || btn).hidden = hidden.has(tab);
+    }
+    for (const g of document.querySelectorAll(".tab-group:not(.tab-group-solo)")) {
+      g.hidden = ![...g.querySelectorAll(".tab-menu-row")].some((r) => !r.hidden);
+    }
+    for (const cb of list.querySelectorAll("input")) cb.checked = !hidden.has(cb.dataset.tab);
+  }
+  for (const g of document.querySelectorAll(".tab-group:not(.tab-group-solo)")) {
+    const t = g.querySelector(".tab-group-title");
+    const h = document.createElement("div");
+    h.className = "tab-vis-group";
+    h.textContent = t ? t.textContent : "";
+    list.appendChild(h);
+    for (const btn of g.querySelectorAll(".tab-item")) {
+      const tab = btn.id.replace(/^tab-/, "");
+      const label = document.createElement("label");
+      label.className = "tab-vis-item";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.dataset.tab = tab;
+      cb.addEventListener("change", () => {
+        if (cb.checked) hidden.delete(tab); else hidden.add(tab);
+        chrome.storage.local.set({ [KEY]: [...hidden] });
+        apply();
+      });
+      label.append(cb, document.createTextNode(nameOf(tab)));
+      list.appendChild(label);
+    }
+  }
+  chrome.storage.local.get(KEY).then((r) => { hidden = new Set(r[KEY] || []); apply(); }).catch(() => {});
+  chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c[KEY]) { hidden = new Set(c[KEY].newValue || []); apply(); } });
+  apply();
+})();

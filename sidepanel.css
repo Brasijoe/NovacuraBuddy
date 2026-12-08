@@ -325,41 +325,34 @@ main { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0
 }
 
 /* ---------- tabs ---------- */
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--surface-raised); }
-
 /* Each tab's blocks (toggle, search, list…) get the same breathing room, and a thin rule
    separates the input area from the list below it. */
 [role="tabpanel"] { display: flex; flex-direction: column; gap: var(--space-3); }
 [role="tabpanel"][hidden] { display: none; }
 .section-divider { border: 0; border-top: 1px solid var(--surface-raised); margin: var(--space-2) 0 0; width: 100%; }
-.tab { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ink-muted); padding: var(--space-2) 12px; font-weight: 600; }
-.tab:hover:not(:disabled) { color: var(--accent); border-color: transparent; }
-.tab.is-active { color: var(--accent); border-bottom-color: var(--accent); }
 
-/* Grouped tabs: the group button is underlined while one of its tabs is active (marked with a dot
-   in the menu); the menu drops down on hover, on click (touch) and on keyboard focus. */
-.tab-group { position: relative; }
-.tab-group-btn { display: inline-flex; align-items: center; gap: 4px; }
-.tab-caret { width: 0; height: 0; margin-left: 2px; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid currentColor; opacity: 0.7; transition: transform 0.15s; }
-.tab-menu {
-  position: absolute; top: calc(100% + 1px); left: 0; z-index: 20; min-width: 180px;
-  display: none; flex-direction: column; gap: 2px; padding: 6px;
-  background: var(--surface); border: 1px solid var(--surface-raised); border-radius: 12px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.14);
-}
-.tab-group:hover:not(.is-suppressed) .tab-menu,
-.tab-group:focus-within:not(.is-suppressed) .tab-menu,
-.tab-group.is-open .tab-menu { display: flex; }
-.tab-group:hover:not(.is-suppressed) .tab-caret,
-.tab-group.is-open .tab-caret { transform: rotate(180deg); }
-.tab-item { border: none; border-radius: 8px; background: none; color: var(--ink); text-align: left; padding: 6px 10px; font-weight: 600; white-space: nowrap; }
+/* Side navigation: a thin strip at the right edge; the sidebar with every tab, grouped under bold headings, slides
+   in while the mouse is at the very right (or the strip is clicked / focused). */
+.side-nav { position: fixed; top: 0; right: 0; bottom: 0; width: 12px; z-index: 40; }
+.side-nav-handle { position: absolute; inset: 0; width: 100%; border: 0; border-radius: 0; padding: 0; background: transparent; cursor: default; display: flex; align-items: center; justify-content: center; }
+.side-nav-handle:hover:not(:disabled) { border: 0; color: inherit; }
+.side-nav-grip { width: 4px; height: 56px; border-radius: 2px; background: var(--surface-raised); }
+.side-nav-body { position: absolute; top: 0; right: 0; bottom: 0; width: 290px; max-width: calc(100vw - 24px); overflow-y: auto; padding: var(--space-3); background: var(--surface); border-left: 1px solid var(--surface-raised); box-shadow: -10px 0 30px rgba(0, 0, 0, 0.16); transform: translateX(105%); transition: transform 0.15s ease-out; visibility: hidden; }
+.side-nav:hover .side-nav-body, .side-nav:focus-within .side-nav-body, .side-nav.is-open .side-nav-body { transform: none; visibility: visible; }
+.tabs { display: flex; flex-direction: column; gap: var(--space-3); }
+.tab-group { display: flex; flex-direction: column; gap: 2px; }
+.tab-group-title { font-family: var(--font-sans-head); font-weight: 800; font-size: 13px; color: var(--ink); padding: 4px 10px; letter-spacing: 0.01em; }
+button.tab-group-title { border: none; border-radius: 8px; background: none; text-align: left; }
+.tab-group.has-active > .tab-group-title:not(button) { color: var(--accent); }
+.tab-menu { display: flex; flex-direction: column; gap: 2px; }
+.tab-item { border: none; border-radius: 8px; background: none; color: var(--ink); text-align: left; padding: 6px 10px; font-weight: 500; }
 .tab-item:hover:not(:disabled), .tab-item:focus-visible { background: var(--accent-soft); color: var(--accent); outline: none; }
-.tab-item.is-active { color: var(--accent); }
+.tab-item.is-active { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .tab-icon { display: inline-flex; vertical-align: middle; margin: 0 8px 1px 0; color: var(--ink-muted); }
 .tab-icon svg { width: 16px; height: 16px; }
 .tab-item.is-active .tab-icon, .tab-item:hover .tab-icon { color: var(--accent); }
 @media (prefers-color-scheme: dark) {
-  .tab-item:hover:not(:disabled), .tab-item:focus-visible { background: var(--surface-raised); color: var(--ink); }
+  .tab-item:hover:not(:disabled), .tab-item:focus-visible, .tab-item.is-active { background: var(--surface-raised); color: var(--ink); }
 }
 
 /* ---------- recorder ---------- */
@@ -383,7 +376,6 @@ input.rename-input { width: 100%; }
 .session-list .empty-state { color: var(--ink-muted); font-size: 12px; padding: var(--space-3); text-align: center; }
 
 /* ---------- quick reports ---------- */
-.tabs { flex-wrap: wrap; }
 .qr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .qr-item { display: flex; flex-direction: column; gap: 6px; padding: var(--space-2) var(--space-3); border: 1px solid var(--surface-raised); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-raised); }
 .qr-head { display: flex; align-items: center; gap: var(--space-2); }
@@ -979,3 +971,9 @@ input.ft-filter:focus-visible { border-color: var(--accent); outline: none; }
 .slim-lock:not([hidden]) + .slim-grip { margin-left: 8px; }
 .hdr { display: none; position: absolute; top: 0; left: 0; right: 0; z-index: 31; flex-direction: column; gap: var(--space-3); padding: var(--space-3); background: var(--surface); border-bottom: 1px solid var(--surface-raised); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16); }
 .hdr-wrap:hover .hdr, .hdr-wrap:focus-within .hdr, .hdr-wrap.is-open .hdr { display: flex; }
+
+.tab-vis-list { display: grid; gap: 4px; margin-bottom: 8px; }
+.tab-vis-group { font-weight: 800; font-family: var(--font-sans-head, inherit); font-size: 13px; margin: 8px 0 2px; }
+.tab-vis-item { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.tab-vis-item input { margin: 0; }
+.side-nav .tab-menu-row[hidden], .side-nav .tab-group[hidden] { display: none; }

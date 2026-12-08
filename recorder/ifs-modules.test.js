@@ -485,7 +485,7 @@ test("pickListDisplayFields falls back to the first PascalCase field when none l
   assert.equal(pickListDisplayFields(["luname", "keyref"], "OrderNo").largeField, "luname"); // nothing PascalCase available at all
 });
 
-test("the recorder's instance functions read and write the shared Basic Data store", async () => {
+test("the recorder's instance functions read and write the shared Settings store", async () => {
   const local = {}, session = {};
   const area = (backing) => ({
     async get(keys) { const out = {}; for (const k of [].concat(keys)) if (k in backing) out[k] = backing[k]; return out; },

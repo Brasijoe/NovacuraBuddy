@@ -310,7 +310,7 @@ Expected: FAIL with `Cannot find module './ifs-client.js'` / `'./ifs-permissions
     }
   }
 
-  /** A client for a Basic Data instance: its origin, its stored client-credentials token. */
+  /** A client for a Settings instance: its origin, its stored client-credentials token. */
   function forInstance({ instanceStore, baseUrl, masterKey, fetchImpl }) {
     return createIfsClient({
       baseUrl: new URL(String(baseUrl).trim()).origin,
@@ -620,7 +620,7 @@ Expected: FAIL with `Cannot find module './cl-library.js'`.
     }
 
     async function toError(res, method, path) {
-      if (res.status === 401) return new Error("GitHub token rejected — check it in Basic Data.");
+      if (res.status === 401) return new Error("GitHub token rejected — check it in Settings.");
       if (res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0") {
         const reset = Number(res.headers.get("x-ratelimit-reset")) * 1000;
         return new Error(`GitHub rate limit reached — try again after ${new Date(reset).toLocaleTimeString()}.`);
@@ -1766,7 +1766,7 @@ and change the return line to:
   const CustomLuDeploy = req("./custom-lu-deploy.js", "CustomLuDeploy");
 
   /** Everything the background worker does for Custom LUs. IFS instances and the GitHub repo come
-   *  from Basic Data (same stores as Quick Reports). */
+   *  from Settings (same stores as Quick Reports). */
   function createClService({ instanceStore, settings, history, fetchImpl, uuid }) {
     const instanceKey = (baseUrl) => new URL(String(baseUrl).trim()).origin;
     const newId = uuid || (() => crypto.randomUUID());
@@ -1921,7 +1921,7 @@ function explainLocked(response) {
 
 ```js
 /** Instance select + permission-set checklist, shared by the Quick Report and Custom LU deploy
- *  forms. Instances come from Basic Data; ticks are pre-set from the per-instance memory. */
+ *  forms. Instances come from Settings; ticks are pre-set from the per-instance memory. */
 function renderPermissionPicker(container, { send, onError, emptySetsText, onChange }) {
   const select = document.createElement("select");
   const sets = document.createElement("div");
@@ -1933,7 +1933,7 @@ function renderPermissionPicker(container, { send, onError, emptySetsText, onCha
     if (!response.ok) return onError(response.error);
     const instances = response.instances.slice().sort((a, b) => a.name.localeCompare(b.name));
     if (!instances.length) {
-      sets.textContent = "No IFS instances yet — add one in Basic Data.";
+      sets.textContent = "No IFS instances yet — add one in Settings.";
       select.hidden = true;
       return;
     }
@@ -2602,7 +2602,7 @@ async function refreshClLibrary() {
   const response = await send({ type: "CL_LIBRARY", masterPassword: "" });
   list.innerHTML = "";
   clOpenForm = null;
-  if (!response.ok) return clHint("clLibraryHint", `${explainLocked(response)} (GitHub settings are in Basic Data.)`);
+  if (!response.ok) return clHint("clLibraryHint", `${explainLocked(response)} (GitHub settings are in Settings.)`);
   clHint("clLibraryHint", response.lus.length ? "" : "No saved LUs yet — New LU creates one.");
   for (const lu of response.lus) list.appendChild(buildClLibraryRow(lu));
 }
@@ -2666,7 +2666,7 @@ async function fillClInstances() {
   select.innerHTML = "";
   if (!response.ok) return clHint("clEnvHint", response.error);
   const instances = response.instances.slice().sort((a, b) => a.name.localeCompare(b.name));
-  if (!instances.length) { select.hidden = true; return clHint("clEnvHint", "No IFS instances yet — add one in Basic Data."); }
+  if (!instances.length) { select.hidden = true; return clHint("clEnvHint", "No IFS instances yet — add one in Settings."); }
   select.hidden = false;
   select.append(new Option("Choose an IFS instance…", ""));
   for (const instance of instances) select.append(new Option(instance.name, instance.baseUrl));

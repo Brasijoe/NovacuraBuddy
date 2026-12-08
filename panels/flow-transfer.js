@@ -778,7 +778,7 @@ function ftApplyIfsBox() {
   if (!needed) return;
   const select = ftEl("ftIfs");
   if (!select.options.length) {
-    ftOption(select, "", currentInstances.length ? "Pick an IFS instance…" : "No IFS instance saved (Basic Data)");
+    ftOption(select, "", currentInstances.length ? "Pick an IFS instance…" : "No IFS instance saved (Settings)");
     for (const i of currentInstances) ftOption(select, i.baseUrl, i.name);
     if (currentBaseUrl && currentInstances.some((i) => i.baseUrl === currentBaseUrl)) select.value = currentBaseUrl;
   }
