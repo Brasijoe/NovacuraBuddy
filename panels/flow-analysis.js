@@ -209,7 +209,7 @@
     if (!st.root) return;
     st.tree = JSON.parse(JSON.stringify(st.root, (k, v) => (k === "parent" || k === "metrics" ? undefined : v)));
     const res = A.analyzeTree(st.tree, { ignoreSys: $("faIgnoreSys").checked });
-    st.rows = A.apiFunctionRows(res.unique);
+    st.rows = A.apiFunctionRows(res.unique, res.nodes);
     const backToOrg = st.fromOrg && st.shownFor === `org:${st.fromOrg.org}` ? '<a href="#" data-show-org>← Organisation</a> · ' : "";
     const out = show(`<p class="results-for">${backToOrg}Results for <b>${E(st.resultName)}</b> · ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>` + P.renderPanel(st.tree, res, st.mode));
     if (st.mode === "item" && st.tree.children[0] && st.tree.children[0].def) out.querySelector("#view-index").insertAdjacentHTML("beforeend", exportCard(st.tree.children[0].def));
@@ -575,7 +575,7 @@
   // ---------------- exports ----------------
   /* .xlsx: an Overview sheet with every API function, view and table once (over all applications), then one sheet per application with
      its rows, including the rows of the components it uses. Run as "-" is a script step (no run-as user). */
-  const runAsText = (v) => (v === "-" ? "(script step)" : v);
+  const runAsText = (v) => (v === "-" ? "(script step)" : v === "cloud" ? "(IFS Cloud)" : v);
   function xlsxSheets() {
     const apps = st.tree.children.filter((c) => ["application", "automation", "workflow", "page", "component"].includes(c.type));
     const used = new Set(), sheetName = (name) => { // Excel: at most 31 characters, no []:*?/\, unique, not "Overview"
