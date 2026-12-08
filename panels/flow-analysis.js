@@ -138,6 +138,7 @@
     $("faSessionHint").hidden = !$("faSessionHint").textContent;
     $("faRefreshBtn").disabled = busy || !st.hasToken;
     $("faPackageField").hidden = st.scope !== "package";
+    $("faPackageLabel").hidden = st.scope !== "package";
     $("faScope").querySelector('option[value="item"]').disabled = !st.itemId;
     $("faAnalyseBtn").textContent = { item: "Analyse flow", package: "Analyse package", org: "Show hierarchy" }[st.scope];
     $("faAnalyseBtn").disabled = busy || !t;
