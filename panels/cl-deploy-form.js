@@ -35,19 +35,22 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
   moduleBox.append(moduleHead, moduleSelect, moduleName, moduleHint);
   const NONE = "none";
   const NEW = "new";
+  let preferred = null; // set by the editor after "Load Flow Properties": the module to pick once it is in the list
   const fillModuleSelect = (modules) => {
-    const keep = moduleSelect.value || (offerFlowPropertiesModule ? NEW : NONE);
+    const keep = (preferred && modules.includes(preferred) ? `existing:${preferred}` : null) || moduleSelect.value || (offerFlowPropertiesModule ? NEW : NONE);
     moduleSelect.innerHTML = "";
     moduleSelect.append(new Option("No module", NONE), new Option("New module…", NEW));
     for (const name of modules) moduleSelect.append(new Option(`Existing: ${name}`, `existing:${name}`));
     moduleSelect.value = [...moduleSelect.options].some((o) => o.value === keep) ? keep : NONE;
     moduleName.hidden = moduleSelect.value !== NEW;
   };
+  let knownModules = [];
+  const fillKnown = (modules) => { knownModules = modules; fillModuleSelect(modules); };
   fillModuleSelect([]);
   moduleSelect.onchange = () => { moduleName.hidden = moduleSelect.value !== NEW; };
   (async () => {
     const response = await send({ type: "CL_FLOW_MODULES_LIST" });
-    if (response && response.ok) return fillModuleSelect(response.modules);
+    if (response && response.ok) return fillKnown(response.modules);
     moduleHint.textContent = `Existing modules couldn't be read${response && response.error ? `: ${response.error}` : ""} — a new module still works once a Flow Designer tab has been opened.`;
     moduleHint.hidden = false;
   })();
@@ -311,5 +314,16 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     }
     renderResults(response.results, baseUrl);
     if (module) await buildFlowPropertiesModule(baseUrl, response.results, module);
+  };
+  /** Picks the existing module `name` (when the org has it) as the Flow module; applied as soon as the module list is known. */
+  return {
+    /** Ticks or unticks "Only deploy LUs with changes" (ticked after Load Flow Properties; the user can untick it). */
+    setOnlyChanged(on) {
+      if (offerFlowPropertiesModule && !onlyChangedOpt.input.disabled) onlyChangedOpt.input.checked = !!on;
+    },
+    preferModule(name) {
+      preferred = name;
+      if (knownModules.includes(name)) fillModuleSelect(knownModules);
+    }
   };
 }

@@ -1022,3 +1022,12 @@ body.split-drag [role="tabpanel"] { pointer-events: none; }
 #faResult .apps10 tr.off td { background: rgba(128, 128, 128, 0.1); }
 #faResult .apps10 tr.sub.off td { font-style: italic; }
 #faResult .call-line.off { background: rgba(128, 128, 128, 0.1); border-radius: 4px; }
+
+#faResult .ent-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+#faResult .ent-pick { flex: 1 1 160px; min-width: 140px; }
+#faResult .ent-row { padding: 6px 0; border-top: 1px solid var(--fa-line); }
+#faResult .ent-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#faResult .ent-used { font-size: 12px; }
+#faResult .ent-off { color: #c62828; font-weight: 700; }
+#faResult .ent-on { color: #2e7d32; }
+#faResult .ent-act { margin-left: auto; }

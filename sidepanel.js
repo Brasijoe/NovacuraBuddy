@@ -33,6 +33,7 @@ function runOnShow(name) {
   if (name === "quick-reports" && !qrLoadedOnce) refreshQuickReports();
   if (name === "quick-reports") qruOnShow();
   if (name === "custom-lus" && !clLoadedOnce) refreshCustomLus();
+  else if (name === "custom-lus") refreshClLoadFlowProps(); // Flow may have become reachable since the last look
   if (name === "flow-deps") fdOnShow();
   if (name === "flow-docs") fdocOnShow();
   if (name === "module-compare") mcOnShow();

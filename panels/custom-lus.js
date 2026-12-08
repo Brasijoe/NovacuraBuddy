@@ -116,9 +116,59 @@ function buildClEnvRow(baseUrl, lu) {
   const moduleBtn = document.createElement("button");
   moduleBtn.textContent = "Module";
   moduleBtn.onclick = () => createClModule(baseUrl, lu.name, moduleBtn);
-  head.append(name, addBtn, moduleBtn);
+  const pick = document.createElement("input");
+  pick.type = "checkbox";
+  pick.className = "cl-env-pick";
+  pick.dataset.lu = lu.name;
+  pick.setAttribute("aria-label", `Include ${lu.name} in the Flow module`);
+  pick.onchange = updateClModuleBar;
+  head.append(pick, name, addBtn, moduleBtn);
   li.appendChild(head);
   return li;
+}
+
+const pickedEnvLus = () => [...document.querySelectorAll("#clEnvList .cl-env-pick")].filter((c) => c.checked).map((c) => c.dataset.lu);
+
+function updateClModuleBar() {
+  const all = [...document.querySelectorAll("#clEnvList .cl-env-pick")];
+  const picked = all.filter((c) => c.checked).length;
+  document.getElementById("clModuleBar").hidden = !all.length;
+  document.getElementById("clModuleAll").checked = !!all.length && picked === all.length;
+  document.getElementById("clModuleBtn").disabled = !picked;
+}
+
+/** Builds or updates the Flow module straight from the ticked LUs of the chosen instance (no import, no deploy). */
+async function buildClModuleFromEnvironment() {
+  const baseUrl = document.getElementById("clInstanceSelect").value;
+  const luNames = pickedEnvLus();
+  const name = document.getElementById("clModuleName").value.trim();
+  const result = document.getElementById("clModuleResult");
+  const button = document.getElementById("clModuleBtn");
+  if (!baseUrl || !luNames.length) return;
+  if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)) { result.textContent = "Module name: letters, digits and _ only, starting with a letter."; result.hidden = false; return; }
+  const requested = name === "FlowProperties" ? undefined : name; // other names may be hand-made modules: the LU blocks are appended
+  button.disabled = true;
+  result.hidden = false;
+  result.textContent = "Checking Flow…";
+  try {
+    const ready = await send({ type: "CL_FLOW_PROPERTIES_PREFLIGHT", moduleName: requested });
+    if (!ready.ok) { result.textContent = explainLocked(ready); return; }
+    result.textContent = `Generating code for ${luNames.length} LU(s)…`;
+    const response = await send({ type: "CL_FLOW_PROPERTIES_MODULE", baseUrl, luNames, moduleName: requested, masterPassword: "" });
+    if (!response.ok) { result.textContent = `✗ Module ${name} — ${explainLocked(response)}`; return; }
+    const lines = [response.included.length
+      ? `✓ Module ${name} updated with ${response.included.join(", ")} (${response.lus.length} LU(s) in it).`
+      : `✗ Module ${name} — no LU could be added; nothing was changed.`];
+    if (response.recovered && response.recovered.length) lines.push(`ℹ Restored from its last committed version: ${response.recovered.join(", ")}.`);
+    if (response.refreshed && response.refreshed.length) lines.push(`ℹ Regenerated with create/update/delete functions: ${response.refreshed.join(", ")}.`);
+    for (const f of response.failed || []) lines.push(`⚠ ${f.lu} not added: ${f.message}`);
+    result.textContent = lines.join("\n");
+    result.style.whiteSpace = "pre-line";
+  } catch (err) {
+    result.textContent = err && err.message ? err.message : String(err);
+  } finally {
+    updateClModuleBar();
+  }
 }
 
 let clEnvToken = 0; // a slow answer for a previously chosen instance is ignored
@@ -127,6 +177,7 @@ async function refreshClEnvironment() {
   const list = document.getElementById("clEnvList");
   const token = ++clEnvToken;
   list.innerHTML = "";
+  updateClModuleBar();
   if (!select.value) return clHint("clEnvHint", "");
   const baseUrl = select.value;
   const origin = new URL(baseUrl).origin;
@@ -140,6 +191,8 @@ async function refreshClEnvironment() {
   if (!response.ok) return clHint("clEnvHint", explainLocked(response));
   clHint("clEnvHint", response.lus.length ? "" : "No Custom LUs on this instance yet.");
   for (const lu of response.lus) list.appendChild(buildClEnvRow(baseUrl, lu));
+  document.getElementById("clModuleResult").hidden = true;
+  updateClModuleBar();
 }
 
 async function fillClInstances() {
@@ -156,15 +209,23 @@ async function fillClInstances() {
   if (instances.some((i) => i.baseUrl === previous)) select.value = previous;
 }
 
-/** Shows "Load Flow Properties" only when the Flow organisation has a FlowProperties module. */
+/** "Load Flow Properties" is always visible; it is enabled when the Flow organisation has a FlowProperties module,
+ *  otherwise a line below the buttons says why not (no Flow Designer tab / not signed in / no module). */
 async function refreshClLoadFlowProps() {
   const button = document.getElementById("clLoadFlowPropsBtn");
+  const hint = document.getElementById("clLoadFlowPropsHint");
+  let reason = "";
   try {
     const probe = await send({ type: "CL_FLOW_PROPERTIES_LOAD", probe: true });
-    button.hidden = !(probe && probe.ok && probe.exists);
-  } catch {
-    button.hidden = true;
+    if (!probe || !probe.ok) reason = `Load Flow Properties needs Flow: open a Flow Designer tab and sign in, then press Refresh. (${(probe && probe.error) || "no answer"})`;
+    else if (!probe.exists) reason = "Load Flow Properties is off: no FlowProperties module exists in your Flow organisation yet.";
+  } catch (err) {
+    reason = `Load Flow Properties needs Flow: open a Flow Designer tab and sign in, then press Refresh. (${err && err.message ? err.message : err})`;
   }
+  button.disabled = !!reason;
+  button.title = reason;
+  hint.textContent = reason;
+  hint.hidden = !reason;
 }
 
 function refreshCustomLus() {
@@ -179,6 +240,11 @@ function initCustomLusPanel() {
   document.getElementById("clNewBtn").onclick = () => openClEditor("mode=new");
   document.getElementById("clImportBtn").onclick = () => openClEditor("mode=import");
   document.getElementById("clLoadFlowPropsBtn").onclick = () => openClEditor("mode=import&load=module");
+  document.getElementById("clModuleAll").onchange = (e) => {
+    document.querySelectorAll("#clEnvList .cl-env-pick").forEach((c) => { c.checked = e.target.checked; });
+    updateClModuleBar();
+  };
+  document.getElementById("clModuleBtn").onclick = buildClModuleFromEnvironment;
   document.getElementById("clLibrarySearch").oninput = renderClLibrary;
   document.getElementById("clRefreshBtn").onclick = () => { refreshClLibrary(); refreshClEnvironment(); refreshClLoadFlowProps(); };
   document.getElementById("clInstanceSelect").onchange = refreshClEnvironment;
