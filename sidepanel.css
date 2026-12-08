@@ -977,3 +977,4 @@ input.ft-filter:focus-visible { border-color: var(--accent); outline: none; }
 .tab-vis-item { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
 .tab-vis-item input { margin: 0; }
 .side-nav .tab-menu-row[hidden], .side-nav .tab-group[hidden] { display: none; }
+#faResult .call-line { padding-left: 14px; font-size: 12px; }
