@@ -333,8 +333,8 @@ main { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0
 
 /* Side navigation: a thin strip at the right edge; the sidebar with every tab, grouped under bold headings, slides
    in while the mouse is at the very right (or the strip is clicked / focused). */
-.side-nav { position: fixed; top: 0; right: 0; bottom: 0; width: 12px; z-index: 40; }
-.side-nav-handle { position: absolute; inset: 0; width: 100%; border: 0; border-radius: 0; padding: 0; background: transparent; cursor: default; display: flex; align-items: center; justify-content: center; }
+.side-nav { position: fixed; top: 0; right: 0; bottom: 0; width: 22px; z-index: 40; }
+.side-nav-handle { position: absolute; inset: 0; width: 100%; border: 0; border-radius: 0; padding: 0; background: transparent; cursor: default; display: flex; align-items: center; justify-content: flex-end; }
 .side-nav-handle:hover:not(:disabled) { border: 0; color: inherit; }
 .side-nav-grip { width: 4px; height: 56px; border-radius: 2px; background: var(--surface-raised); }
 .side-nav-body { position: absolute; top: 0; right: 0; bottom: 0; width: 290px; max-width: calc(100vw - 24px); overflow-y: auto; padding: var(--space-3); background: var(--surface); border-left: 1px solid var(--surface-raised); box-shadow: -10px 0 30px rgba(0, 0, 0, 0.16); transform: translateX(105%); transition: transform 0.15s ease-out; visibility: hidden; }
@@ -978,3 +978,17 @@ input.ft-filter:focus-visible { border-color: var(--accent); outline: none; }
 .tab-vis-item input { margin: 0; }
 .side-nav .tab-menu-row[hidden], .side-nav .tab-group[hidden] { display: none; }
 #faResult .call-line { padding-left: 14px; font-size: 12px; }
+
+.side-nav-chev { font-size: 18px; font-weight: 700; line-height: 1; animation: side-nav-nudge 1.6s ease-in-out 3; }
+.side-nav-label { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.side-nav:hover .side-nav-handle, .side-nav:focus-within .side-nav-handle, .side-nav.is-open .side-nav-handle { opacity: 0; }
+@keyframes side-nav-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-4px); } }
+@media (prefers-reduced-motion: reduce) { .side-nav-chev { animation: none; } }
+.side-nav-pill { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 3px; width: 20px; background: var(--accent); color: #fff; border-radius: 8px 0 0 8px; box-shadow: -2px 0 8px rgba(0,0,0,.18); }
+
+.side-nav-pin { display: flex; align-items: center; gap: 6px; margin: 0 0 6px auto; padding: 3px 9px; font-size: 12px; font-weight: 600; border-radius: 999px; background: transparent; color: var(--muted, inherit); }
+.side-nav-pin[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.side-nav-pin[aria-pressed="true"] svg { transform: rotate(-35deg); }
+.side-nav.is-pinned .side-nav-body { transform: none; visibility: visible; box-shadow: none; width: 240px; transition: none; }
+.side-nav.is-pinned .side-nav-handle { display: none; }
+body.nav-pinned { padding-right: 240px; }

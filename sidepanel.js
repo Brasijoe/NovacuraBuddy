@@ -76,6 +76,11 @@ for (const tab of TABS) document.getElementById(`tab-${tab}`).addEventListener("
     list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length].focus();
   });
   document.addEventListener("click", (e) => { if (!e.target.closest("#sideNav")) { nav.classList.remove("is-open"); handle.setAttribute("aria-expanded", "false"); } });
+  // Pin: the sidebar stays open next to the content; remembered between sessions.
+  const pin = document.getElementById("sideNavPin");
+  const setPinned = (on) => { nav.classList.toggle("is-pinned", on); document.body.classList.toggle("nav-pinned", on); pin.setAttribute("aria-pressed", String(on)); pin.title = on ? "Unpin the sidebar" : "Pin the sidebar open"; };
+  pin.addEventListener("click", () => { const on = !nav.classList.contains("is-pinned"); setPinned(on); chrome.storage.local.set({ sideNavPinned: on }); });
+  chrome.storage.local.get("sideNavPinned").then((r) => setPinned(!!r.sideNavPinned)).catch(() => {});
 }
 
 let initialTab = "tracker";

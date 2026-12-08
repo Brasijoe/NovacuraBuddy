@@ -45,8 +45,10 @@
     <!-- Side navigation: all tabs, grouped, in a sidebar at the right edge. Only a thin strip shows; it opens while the mouse is at the very right
          (or the strip is clicked / focused). To add a tab, put its button into a group's .tab-menu and its id into TABS (sidepanel.js) and panels/tab-icons.js. -->
     <aside class="side-nav" id="sideNav">
-      <button type="button" id="sideNavHandle" class="side-nav-handle" aria-expanded="false" aria-controls="sideNavBody" title="Move the mouse to the right edge to show the tabs"><span class="side-nav-grip" aria-hidden="true"></span></button>
+      <button type="button" id="sideNavHandle" class="side-nav-handle" aria-expanded="false" aria-controls="sideNavBody" title="Hover here to show the tabs"><span class="side-nav-pill" aria-hidden="true"><span class="side-nav-chev">‹</span><span class="side-nav-label">Tabs</span><span class="side-nav-chev">‹</span></span></button>
       <div class="side-nav-body" id="sideNavBody">
+        <button type="button" id="sideNavPin" class="side-nav-pin" aria-pressed="false" title="Pin the sidebar open">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6z"/><path d="M12 13v7"/></svg><span>Pin</span></button>
         <nav class="tabs" role="tablist" aria-label="Tabs">
         <div class="tab-group">
           <div class="tab-group-title">IFS Functions</div>
