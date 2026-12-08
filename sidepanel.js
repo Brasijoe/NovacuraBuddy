@@ -152,14 +152,14 @@ setInterval(() => { refreshProjections(); refreshLockStatus(); refreshUnmatchedH
 
 // Connector labels in the Flow Designer on/off (content/designer.js reads the same setting).
 {
-  const clToggle = document.getElementById("clToggle");
-  chrome.storage.local.get("clLabelsOn").then(({ clLabelsOn }) => { clToggle.checked = !!clLabelsOn; });
-  clToggle.addEventListener("change", () => chrome.storage.local.set({ clLabelsOn: clToggle.checked }));
+  const toggles = [document.getElementById("clToggle"), document.getElementById("clToggle2")].filter(Boolean); // header and Settings
+  const setAll = (on) => toggles.forEach((t) => { t.checked = on; });
+  chrome.storage.local.get("clLabelsOn").then(({ clLabelsOn }) => setAll(!!clLabelsOn));
+  for (const t of toggles) t.addEventListener("change", () => { setAll(t.checked); chrome.storage.local.set({ clLabelsOn: t.checked }); });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes.clLabelsOn) clToggle.checked = !!changes.clLabelsOn.newValue;
+    if (area === "local" && changes.clLabelsOn) setAll(!!changes.clLabelsOn.newValue);
   });
 }
-
 
 // Tab selection (Settings): unticked tabs are hidden in the sidebar; stored between sessions.
 (() => {

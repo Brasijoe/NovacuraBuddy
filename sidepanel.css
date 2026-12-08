@@ -1016,3 +1016,4 @@ body.split-on .pane-main, body.split-on .pane-split { min-height: 0 !important; 
 body.split-drag { cursor: row-resize; }
 body.split-drag [role="tabpanel"] { pointer-events: none; }
 .tab-split-btn, .tab-split-btn:hover:not(:disabled) { border: 0; }
+.hdr, .slim-bar { padding-right: 28px; } /* keep clear of the Tabs pill on the right edge */
