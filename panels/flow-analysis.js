@@ -596,7 +596,7 @@
       const appRows = st.rows.filter((r) => keys.has(A.K(r[0], r[1])));
       if (!appRows.length) continue;
       for (const r of appRows) objects.get(A.K(r[3], r[4], r[5])).apps.add(app.name);
-      sheets.push([sheetName(app.name), A.API_HEADERS, appRows.map((r) => [r[0], r[1], runAsText(r[2]), ...r.slice(3)])]);
+      sheets.push([sheetName(app.name), A.API_HEADERS, appRows.map((r) => [r[0], r[1], runAsText(r[2]), r[3] + (r[7] ? " (not connected)" : ""), ...r.slice(4, 7)])]);
     }
     const order = Object.keys(A.OBJECT_TYPES), byText = (x, y) => x.toLowerCase().localeCompare(y.toLowerCase());
     const overview = [...objects.values()].map(({ r, apps: a, runAs, uses }) => [r[3], r[4], r[5], [...a].sort(byText).join(", "), [...runAs].sort(byText).join(", "), uses])
@@ -659,7 +659,7 @@
       if (!b || !st.rows.length) return;
       const base = `${st.resultName.replace(/[\\/:*?"<>|]+/g, "_").trim() || "analysis"}_apps10_api_functions`;
       if (b.dataset.export === "xlsx") download(`${base}.xlsx`, X.toXlsx(xlsxSheets()), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-      else download(`${base}.csv`, X.toCsv(A.API_HEADERS, st.rows), "text/csv");
+      else download(`${base}.csv`, X.toCsv(A.API_HEADERS, st.rows.map((r) => [r[0], r[1], runAsText(r[2]), r[3] + (r[7] ? " (not connected)" : ""), ...r.slice(4, 7)])), "text/csv");
     });
   }
 

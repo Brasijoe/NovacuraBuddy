@@ -1017,3 +1017,8 @@ body.split-drag { cursor: row-resize; }
 body.split-drag [role="tabpanel"] { pointer-events: none; }
 .tab-split-btn, .tab-split-btn:hover:not(:disabled) { border: 0; }
 .hdr, .slim-bar { padding-right: 28px; } /* keep clear of the Tabs pill on the right edge */
+
+#faResult .apps10 tr.off td, #faResult .call-line.off { opacity: .5; }
+#faResult .apps10 tr.off td { background: rgba(128, 128, 128, 0.1); }
+#faResult .apps10 tr.sub.off td { font-style: italic; }
+#faResult .call-line.off { background: rgba(128, 128, 128, 0.1); border-radius: 4px; }
