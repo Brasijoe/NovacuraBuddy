@@ -78,6 +78,8 @@ const spPins = () => sp.pins.filter((p) => p.flow === sp.flow);
 
 async function spPoll() {
   if (document.getElementById("panel-step-pin").hidden) return;
+  // The Designer page shows an "Open pinned step" button while this tab is not in view: this heartbeat tells it so.
+  chrome.storage.local.set({ pinTabSeen: Date.now() }).catch(() => {});
   const { step, error, flow, tabId } = await spReadOpenStep();
   // Switching to a tab that is not a Designer (or the Designer not answering) keeps the last flow, so its pins stay listed.
   const nextFlow = flow || sp.flow;
@@ -147,6 +149,7 @@ function initStepPinPanel() {
     if (!sp.on || !s) return;
     const next = StepPinStore.addPin({ on: sp.on, size: sp.size, pins: sp.pins, flow: sp.flow }, sp.flow, s);
     sp.pins = next.pins;
+    chrome.storage.local.set({ stepPinSession: true }).catch(() => {});
     await spSave(); spRender();
   });
   document.getElementById("spUnpinAll").addEventListener("click", async () => { sp.pins = sp.pins.filter((p) => p.flow !== sp.flow); await spSave(); spRender(); });
@@ -204,4 +207,4 @@ function initStepPinPanel() {
 }
 
 function spOnShow() { spRender(); spPoll(); clearInterval(sp.timer); sp.timer = setInterval(spPoll, 2000); }
-function spOnHide() { clearInterval(sp.timer); }
+function spOnHide() { clearInterval(sp.timer); chrome.storage.local.set({ pinTabSeen: 0 }).catch(() => {}); }

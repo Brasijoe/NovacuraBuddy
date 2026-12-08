@@ -845,6 +845,47 @@ async function pinOpenByTitle(title) {
   return { ok: false, error: got === null ? `Selected "${title}" in the Designer, but its window did not open. Press Enter on the canvas.` : `Opened a different step ("${got}") instead of "${title}".` };
 }
 
+// "Open pinned step": once a step was pinned in this browser session, a small button sits at the bottom right of the
+// Designer while the Pin step tab in Buddy is not in view. The tab writes a heartbeat (pinTabSeen) every 2 s while it is
+// shown; no heartbeat for 6 s = not in view (another tab, or the side panel is closed). Click opens the Pin step tab.
+const PO = { host: null, btn: null, state: { session: false, pins: 0, seen: 0 } };
+function poEnsure() {
+  if (PO.host) return;
+  PO.host = document.createElement("div");
+  PO.host.id = "novacura-buddy-open-pin";
+  const root = PO.host.attachShadow({ mode: "open" });
+  root.innerHTML = `<style>
+    :host { all: initial; }
+    button { position: fixed; right: 16px; bottom: 16px; z-index: 2147483002; font: 13px/1.3 system-ui, sans-serif; border: 1px solid #0c65f4; background: #0c65f4; color: #fff; border-radius: 10px; padding: 8px 14px; cursor: pointer; box-shadow: 0 6px 22px rgba(20,22,53,.28); }
+    button:hover { background: #0a54cc; }
+  </style><button hidden>Open pinned step</button>`;
+  PO.btn = root.querySelector("button");
+  PO.btn.title = "Opens the Pin step tab in the Buddy side panel";
+  PO.btn.onclick = async () => {
+    const res = await chrome.runtime.sendMessage({ type: "PIN_OPEN_PANEL" }).catch(() => null);
+    PO.btn.textContent = res && res.opened === false ? "Open the Buddy panel" : "Open pinned step";
+  };
+  document.documentElement.appendChild(PO.host);
+}
+function poRender() {
+  poEnsure();
+  const tabInView = Date.now() - PO.state.seen < 6000;
+  PO.btn.hidden = !(PO.state.session && PO.state.pins > 0 && !tabInView);
+}
+async function poLoad() {
+  try {
+    const st = await chrome.storage.local.get(["stepPins", "stepPinSession", "pinTabSeen"]);
+    const flow = pinFlowId();
+    PO.state = { session: !!st.stepPinSession, pins: ((st.stepPins && st.stepPins.pins) || []).filter((p) => p.flow === flow).length, seen: st.pinTabSeen || 0 };
+    poRender();
+  } catch { /* the page is being unloaded or the extension was reloaded */ }
+}
+try {
+  chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && (changes.stepPins || changes.stepPinSession || changes.pinTabSeen)) poLoad(); });
+} catch { /* no storage events: the timer below still updates */ }
+setInterval(() => { poLoad(); }, 3000);
+poLoad();
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || (message.type !== "PIN_READ" && message.type !== "PIN_REOPEN")) return;
   if (message.type === "PIN_REOPEN") { pinReopen(message.title).then(sendResponse).catch((e) => sendResponse({ ok: false, error: e.message })); return true; }

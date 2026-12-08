@@ -108,6 +108,7 @@ async function readUpdateInfo() {
 }
 
 chrome.runtime.onStartup.addListener(() => {
+  chrome.storage.local.remove("stepPinSession").catch(() => {}); // "pinned in this browser session" starts over
   runUpdateCheck().catch((e) => logError("Update check failed:", e.message));
 });
 chrome.runtime.onInstalled.addListener(() => {
@@ -1437,13 +1438,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const designer = await FlowDesignerTab.getDesignerData({ flowFetch: boundFlowFetch(), orgId: message.orgId, itemId: message.itemId });
           return sendResponse({ ok: true, steps: ConnectorLabels.stepConnectors(designer) });
         }
+        case "PIN_OPEN_PANEL": { // the "Open pinned step" button in the Designer: show the Pin step tab
+          const opening = _sender.tab ? chrome.sidePanel.open({ tabId: _sender.tab.id }).then(() => true, () => false) : Promise.resolve(false);
+          await chrome.storage.local.set({ nbOpenTab: { tab: "step-pin", at: Date.now() } });
+          return sendResponse({ ok: true, opened: await opening });
+        }
         case "PIN_FROM_PAGE": { // the Pin Step button in the Designer's step window: pin the step, open Buddy on the Pin step tab
           // Opening the side panel needs the click's user gesture, so it is asked for before anything is awaited.
           const opening = _sender.tab ? chrome.sidePanel.open({ tabId: _sender.tab.id }).then(() => true, () => false) : Promise.resolve(false);
           const { [StepPinStore.KEY]: stored } = await chrome.storage.local.get(StepPinStore.KEY);
           if (stored && stored.on === false) { await chrome.storage.local.set({ nbOpenTab: { tab: "step-pin", at: Date.now() } }); return sendResponse({ ok: false, error: "Pinning is switched off in the Pin step tab", opened: await opening }); }
           if (!message.step || !message.step.title) return sendResponse({ ok: false, error: "The step window could not be read", opened: await opening });
-          await chrome.storage.local.set({ [StepPinStore.KEY]: StepPinStore.addPin(stored, message.flow, message.step), nbOpenTab: { tab: "step-pin", at: Date.now() } });
+          await chrome.storage.local.set({ [StepPinStore.KEY]: StepPinStore.addPin(stored, message.flow, message.step), nbOpenTab: { tab: "step-pin", at: Date.now() }, stepPinSession: true });
           return sendResponse({ ok: true, opened: await opening });
         }
         case "MC_PAGE_PROBE": { // read-only look at how the Designer page draws its canvas (for placing the marks)
