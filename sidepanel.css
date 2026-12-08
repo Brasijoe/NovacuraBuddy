@@ -985,3 +985,10 @@ input.ft-filter:focus-visible { border-color: var(--accent); outline: none; }
 @keyframes side-nav-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-4px); } }
 @media (prefers-reduced-motion: reduce) { .side-nav-chev { animation: none; } }
 .side-nav-pill { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 3px; width: 20px; background: var(--accent); color: #fff; border-radius: 8px 0 0 8px; box-shadow: -2px 0 8px rgba(0,0,0,.18); }
+
+.side-nav-pin { display: flex; align-items: center; gap: 6px; margin: 0 0 6px auto; padding: 3px 9px; font-size: 12px; font-weight: 600; border-radius: 999px; background: transparent; color: var(--muted, inherit); }
+.side-nav-pin[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.side-nav-pin[aria-pressed="true"] svg { transform: rotate(-35deg); }
+.side-nav.is-pinned .side-nav-body { transform: none; visibility: visible; box-shadow: none; width: 240px; transition: none; }
+.side-nav.is-pinned .side-nav-handle { display: none; }
+body.nav-pinned { padding-right: 240px; }
