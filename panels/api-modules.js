@@ -1,7 +1,7 @@
 /* API Modules tab: load an OpenAPI 3.x / Swagger 2.0 description (URL, current tab, file or
  * pasted text), pick operations, generate a Flowscript module and create it in the open flow's
  * package. Parsing and generation run here in the panel (apimodule/*); the background only
- * fetches (with a Basic Data instance's IFS token when the spec lives on one) and saves the
+ * fetches (with a Settings instance's IFS token when the spec lives on one) and saves the
  * module through the open Designer tab, like "Create module" does. */
 
 const API_STATE_KEY = "apiModulesState"; // { lastUrl, unticked: { [source]: id[] } }

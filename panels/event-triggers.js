@@ -93,7 +93,7 @@ async function etLoadInstances() {
   select.innerHTML = "";
   if (!response.ok) return etHint(response.error);
   const instances = response.instances.slice().sort((a, b) => a.name.localeCompare(b.name));
-  select.append(new Option(instances.length ? "Choose an installation…" : "No IFS installations yet — add one in Basic Data.", ""));
+  select.append(new Option(instances.length ? "Choose an installation…" : "No IFS installations yet — add one in Settings.", ""));
   for (const i of instances) select.append(new Option(i.name, i.baseUrl));
   // The instance of the projection tab open elsewhere (Projection Tracker) is the default.
   if (instances.some((i) => i.baseUrl === previous)) select.value = previous;
@@ -153,7 +153,7 @@ async function etLoadMapping() {
   if (!a || !ev || !baseUrl) { card.hidden = true; return; }
   card.hidden = false;
   etEl("etMapHint").textContent = "Reading the automation's input and the event's columns…";
-  const inputs = await send({ type: "ET_AUTOMATION_INPUTS", automationId: a.id, orgId: et.orgId });
+  const inputs = await send({ type: "ET_AUTOMATION_INPUTS", automationId: a.id, itemId: a.itemId, orgId: et.orgId });
   if (token !== etMapToken) return;
   if (!inputs.ok) { etEl("etMapHint").textContent = inputs.error; return; }
   const cols = await send({ type: "ET_EVENT_COLUMNS", baseUrl, eventLuName: ev.luName, eventId: ev.id, variables: inputs.variables.map((v) => v.name) });

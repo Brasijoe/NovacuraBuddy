@@ -614,7 +614,7 @@ Expected: FAIL — module not found.
 
   /** Local deploy history (replaces the Electron app's SQLite deployments + permission_set_memory
    *  tables). One entry per (report, instance), like deploymentsRepo.upsertDeployment. Instance
-   *  keys are the canonical Basic Data keys (origin, no trailing slash). */
+   *  keys are the canonical Settings keys (origin, no trailing slash). */
   function createQrHistory(storage) {
     const read = async (key, fallback) => {
       const { [key]: value } = await storage.get(key);
@@ -922,7 +922,7 @@ Expected: FAIL — module not found.
     }
 
     async function toError(res, method, path) {
-      if (res.status === 401) return new Error("GitHub token rejected — check it in Basic Data.");
+      if (res.status === 401) return new Error("GitHub token rejected — check it in Settings.");
       if (res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0") {
         const reset = Number(res.headers.get("x-ratelimit-reset")) * 1000;
         return new Error(`GitHub rate limit reached — try again after ${new Date(reset).toLocaleTimeString()}.`);
@@ -1128,7 +1128,7 @@ test("a failed check stores nothing", async () => {
 });
 
 test("getToken without a saved token says where to add one", async () => {
-  await assert.rejects(createGithubSettings(fakeStorage()).getToken(await key()), (err) => err.code === "GITHUB_NOT_CONFIGURED" && /Basic Data/.test(err.message));
+  await assert.rejects(createGithubSettings(fakeStorage()).getToken(await key()), (err) => err.code === "GITHUB_NOT_CONFIGURED" && /Settings/.test(err.message));
 });
 ```
 
@@ -1174,7 +1174,7 @@ Run: `node --test lib/github-settings.test.js`
     async function getToken(masterKey) {
       const s = await read();
       if (!s.encryptedToken) {
-        throw Object.assign(new Error("No GitHub token saved — add one in Basic Data to use Quick Reports."), { code: "GITHUB_NOT_CONFIGURED" });
+        throw Object.assign(new Error("No GitHub token saved — add one in Settings to use Quick Reports."), { code: "GITHUB_NOT_CONFIGURED" });
       }
       return CredentialCrypto.decryptText(masterKey, s.encryptedToken);
     }
@@ -1759,7 +1759,7 @@ git commit -m "feat(quick-reports): background messages, startup update check, m
 
 ---
 
-### Task 9: Basic Data — GitHub section
+### Task 9: Settings — GitHub section
 
 **Files:**
 - Modify: `sidepanel.html` (inside `<section id="panel-basic-data">`, after `</form>` of `#instanceForm`)
@@ -1858,13 +1858,13 @@ Expected: still all pass (UI has no unit tests; nothing should break).
 
 - [ ] **Step 5: Manual check**
 
-Reload the extension, open the side panel → Basic Data. Expected: "No GitHub token saved yet…" and the repo field pre-filled with `Brasijoe/ifs-quick-report-deployer-data`. Save a real token: notice "GitHub OK — saved as <login> …", status line updates, Move button appears. Save a wrong token: red banner "GitHub check failed, settings not saved — GitHub token rejected — check it in Basic Data."
+Reload the extension, open the side panel → Settings. Expected: "No GitHub token saved yet…" and the repo field pre-filled with `Brasijoe/ifs-quick-report-deployer-data`. Save a real token: notice "GitHub OK — saved as <login> …", status line updates, Move button appears. Save a wrong token: red banner "GitHub check failed, settings not saved — GitHub token rejected — check it in Settings."
 
 - [ ] **Step 6: Commit**
 
 ```bash
 git add sidepanel.html panels/basic-data.js sidepanel.js
-git commit -m "feat(quick-reports): GitHub token + data repo settings in Basic Data"
+git commit -m "feat(quick-reports): GitHub token + data repo settings in Settings"
 ```
 
 ---
@@ -1908,7 +1908,7 @@ function renderDeployForm(container, getReport, { send, onDeployed, onError }) {
     if (!response.ok) return onError(response.error);
     const instances = response.instances.slice().sort((a, b) => a.name.localeCompare(b.name));
     if (!instances.length) {
-      sets.textContent = "No IFS instances yet — add one in Basic Data.";
+      sets.textContent = "No IFS instances yet — add one in Settings.";
       select.hidden = true;
       return;
     }
@@ -2053,7 +2053,7 @@ async function refreshQuickReports() {
   const settings = await send({ type: "QR_GET_SETTINGS" });
   if (!settings.ok) return showError(settings.error, true);
   if (!settings.hasToken) {
-    hint.textContent = "Add a GitHub token in Basic Data to see your Quick Reports.";
+    hint.textContent = "Add a GitHub token in Settings to see your Quick Reports.";
     hint.hidden = false;
     setQrReports([], null);
     return;
@@ -2701,7 +2701,7 @@ Run: `npm test` — record the count (474 + new).
 
 - [ ] **Step 2: Live checklist (user, real IFS test instance + real token)**
 
-1. Basic Data: save token → "Connected as <login>". Move unowned reports → existing flat reports appear in your folder on GitHub and in the tab.
+1. Settings: save token → "Connected as <login>". Move unowned reports → existing flat reports appear in your folder on GitHub and in the tab.
 2. Quick Reports tab: search, Refresh, Deploy (new name → created; same report again → updated, no question; another report with a name that exists on IFS → overwrite question).
 3. Editor: save, conflict between two tabs, beautify, history, by-instance.
 4. Update banner: after merge to master, run `npm run release -- 0.2.0`; on a second install still at 0.1.0 (or by temporarily setting `manifest.json` to `0.1.0` locally and reloading) after a browser restart the banner shows; Download saves `NovacuraBuddy-v0.2.0.zip`; after unzipping over the folder and Reload, the banner is gone.

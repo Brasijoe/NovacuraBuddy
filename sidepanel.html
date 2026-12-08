@@ -5,71 +5,84 @@
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
+    <!-- The slim bar (icon + name of the open tab) is all that shows by default. The header and the master password
+         row open while the mouse is over the top of the panel (or the bar is clicked / focused). -->
+    <div class="hdr-wrap" id="hdrWrap">
+      <button type="button" id="slimBar" class="slim-bar" aria-expanded="false" title="Move the mouse here to show the header">
+        <span id="slimIcon" class="slim-icon"></span><span id="slimName" class="slim-name"></span>
+        <span id="slimLock" class="slim-lock" hidden>Locked</span><span class="slim-grip" aria-hidden="true"></span>
+      </button>
+      <div class="hdr" id="hdr">
+      <header class="topbar">
+        <div class="current-instance" id="currentInstanceLabel" title="Currently selected IFS instance" hidden>
+          <span class="dot" id="designerDot"></span>
+          <span id="currentInstanceName">No instance selected</span>
+        </div>
+        <label class="topbar-toggle" title="Shows the connector name above every step that uses one in the Flow Designer"><input type="checkbox" id="clToggle" /> Connector labels</label>
+        <span id="lockStatus" class="status" hidden></span>
+      </header>
+
+      <div class="search-row" id="unlockRow" hidden>
+        <input id="unlockPassword" type="password" placeholder="Master password (unlocks saved IFS credentials)" />
+        <button id="unlockBtn">Unlock</button>
+        <button id="forgotPasswordBtn" type="button">Forgot password?</button>
+      </div>
+      <div id="resetPasswordBox" class="banner banner-warning" hidden>
+        <span id="resetPasswordText"><strong>Reset the master password?</strong> The master password can't be recovered. A reset clears the password check, the saved IFS client secrets and the GitHub token. The installation list and your other settings stay. Afterwards set a new password by adding each installation again (client secret) and saving the GitHub token again.</span>
+        <button id="resetPasswordConfirm" type="button" class="btn-primary">Reset and clear saved secrets</button>
+        <button id="resetPasswordCancel" type="button">Cancel</button>
+      </div>
+
+      </div>
+    </div>
+
     <div id="error" class="banner banner-error" hidden title="Click to dismiss"></div>
     <div id="notice" class="banner banner-success" hidden></div>
-    <div id="designerHint" class="banner" hidden></div>
     <div id="unmatchedHosts"></div>
     <div id="updateBanner" class="banner banner-success update-banner" hidden></div>
 
-    <header class="topbar">
-      <div class="current-instance" id="currentInstanceLabel" title="Currently selected IFS instance">
-        <span class="dot" id="designerDot"></span>
-        <span id="currentInstanceName">No instance selected</span>
-      </div>
-      <label class="topbar-toggle" title="Shows the connector name above every step that uses one in the Flow Designer"><input type="checkbox" id="clToggle" /> Connector labels</label>
-      <span id="lockStatus" class="status" hidden></span>
-    </header>
-
-    <div class="search-row" id="unlockRow" hidden>
-      <input id="unlockPassword" type="password" placeholder="Master password (unlocks saved IFS credentials)" />
-      <button id="unlockBtn">Unlock</button>
-      <button id="forgotPasswordBtn" type="button">Forgot password?</button>
-    </div>
-    <div id="resetPasswordBox" class="banner banner-warning" hidden>
-      <span id="resetPasswordText"><strong>Reset the master password?</strong> The master password can't be recovered. A reset clears the password check, the saved IFS client secrets and the GitHub token. The installation list and your other settings stay. Afterwards set a new password by adding each installation again (client secret) and saving the GitHub token again.</span>
-      <button id="resetPasswordConfirm" type="button" class="btn-primary">Reset and clear saved secrets</button>
-      <button id="resetPasswordCancel" type="button">Cancel</button>
-    </div>
-
-    <!-- Tabs are grouped into menus that open on hover, click or keyboard focus. To add a tab,
-         put its button into a group's .tab-menu (or straight into the nav) and its id into TABS. -->
-    <nav class="tabs" role="tablist">
-      <div class="tab-group">
-        <button class="tab tab-group-btn" aria-haspopup="true" aria-expanded="false">
-          IFS Functions<span class="tab-caret" aria-hidden="true"></span>
-        </button>
-        <div class="tab-menu">
-          <div class="tab-menu-row"><button id="tab-tracker" class="tab-item" role="tab">Projection Tracker</button><span class="info-tip" data-tip="Lists the IFS projections your IFS pages call on the selected instance. Switch one on to create its Flow module (if needed) and add it to the flow open in the Designer tab."></span></div>
-          <div class="tab-menu-row"><button id="tab-recorder" class="tab-item" role="tab">Traffic Recorder</button><span class="info-tip" data-tip="Records the IFS projection calls your browser tabs make, with requests and responses. Open a session in the viewer to filter the calls, drop redundant ones and create a Flow asset from them."></span></div>
-          <div class="tab-menu-row"><button id="tab-quick-reports" class="tab-item" role="tab">Quick Reports</button><span class="info-tip" data-tip="SQL Quick Reports kept in your GitHub repo. Deploy one to an IFS instance with permission sets, then create its Flow module for the open flow."></span></div>
-          <div class="tab-menu-row"><button id="tab-custom-lus" class="tab-item" role="tab">Custom LUs</button><span class="info-tip" data-tip="Design Custom Logical Units with attributes, deploy them to an IFS instance, or add attributes to LUs that already exist there."></span></div>
-          <div class="tab-menu-row"><button id="tab-permission-sets" class="tab-item" role="tab">Compare Permission Sets <span class="wip-tag" title="Untested">WIP</span></button><span class="info-tip" data-tip="Compares permission sets (their projection and action grants) between two IFS instances. Tick the sets, see what differs, then create missing sets, merge both ways, or use one instance as the reference and copy or sync to the other. Nothing is written before you confirm the preview with a second click."></span></div>
-          <div class="tab-menu-row"><button id="tab-flow-deps" class="tab-item" role="tab">Flow Dependencies</button><span class="info-tip" data-tip="Scans an IFS installation for everything that calls Novacura Flow (run.novacura.com or app.novacura.com): events, event actions, workflows, routing addresses and page commands. Results open in a new browser tab. Read-only: the scan never changes anything in IFS."></span></div>
-          <div class="tab-menu-row"><button id="tab-entity-check" class="tab-item" role="tab">Entity Check <span class="wip-tag">WIP</span></button><span class="info-tip" data-tip="Finds the IFS projections (entities) the open flow, a whole package or an organisation uses and shows whether each one is enabled in an IFS instance. Disabled ones can be switched on per projection, after your confirmation."></span></div>
-          <div class="tab-menu-row"><button id="tab-permission-check" class="tab-item" role="tab">Permission Check</button><span class="info-tip" data-tip="Finds every IFS projection the flow open in the Designer calls and compares them with what an IFS user is allowed to use. Per connector (they can run as the user or the IAM client user), for one user or some permission sets. Read-only so far; adding the missing permissions comes next."></span></div>
+    <!-- Side navigation: all tabs, grouped, in a sidebar at the right edge. Only a thin strip shows; it opens while the mouse is at the very right
+         (or the strip is clicked / focused). To add a tab, put its button into a group's .tab-menu and its id into TABS (sidepanel.js) and panels/tab-icons.js. -->
+    <aside class="side-nav" id="sideNav">
+      <button type="button" id="sideNavHandle" class="side-nav-handle" aria-expanded="false" aria-controls="sideNavBody" title="Hover here to show the tabs"><span class="side-nav-pill" aria-hidden="true"><span class="side-nav-chev">‹</span><span class="side-nav-label">Tabs</span><span class="side-nav-chev">‹</span></span></button>
+      <div class="side-nav-body" id="sideNavBody">
+        <button type="button" id="sideNavPin" class="side-nav-pin" aria-pressed="false" title="Pin the sidebar open">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6z"/><path d="M12 13v7"/></svg><span>Pin</span></button>
+        <nav class="tabs" role="tablist" aria-label="Tabs">
+        <div class="tab-group">
+          <div class="tab-group-title">IFS Functions</div>
+          <div class="tab-menu">
+            <div class="tab-menu-row"><button id="tab-tracker" class="tab-item" role="tab">Projection Tracker</button><span class="info-tip" data-tip="Lists the IFS projections your IFS pages call on the selected instance. Switch one on to create its Flow module (if needed) and add it to the flow open in the Designer tab."></span></div>
+            <div class="tab-menu-row"><button id="tab-recorder" class="tab-item" role="tab">Traffic Recorder</button><span class="info-tip" data-tip="Records the IFS projection calls your browser tabs make, with requests and responses. Open a session in the viewer to filter the calls, drop redundant ones and create a Flow asset from them."></span></div>
+            <div class="tab-menu-row"><button id="tab-quick-reports" class="tab-item" role="tab">Quick Reports</button><span class="info-tip" data-tip="SQL Quick Reports kept in your GitHub repo. Deploy one to an IFS instance with permission sets, then create its Flow module for the open flow."></span></div>
+            <div class="tab-menu-row"><button id="tab-custom-lus" class="tab-item" role="tab">Custom LUs</button><span class="info-tip" data-tip="Design Custom Logical Units with attributes, deploy them to an IFS instance, or add attributes to LUs that already exist there."></span></div>
+            <div class="tab-menu-row"><button id="tab-permission-sets" class="tab-item" role="tab">Compare Permission Sets <span class="wip-tag" title="Untested">WIP</span></button><span class="info-tip" data-tip="Compares permission sets (their projection and action grants) between two IFS instances. Tick the sets, see what differs, then create missing sets, merge both ways, or use one instance as the reference and copy or sync to the other. Nothing is written before you confirm the preview with a second click."></span></div>
+            <div class="tab-menu-row"><button id="tab-flow-deps" class="tab-item" role="tab">Flow Dependencies</button><span class="info-tip" data-tip="Scans an IFS installation for everything that calls Novacura Flow (run.novacura.com or app.novacura.com): events, event actions, workflows, routing addresses and page commands. Results open in a new browser tab. Read-only: the scan never changes anything in IFS."></span></div>
+            <div class="tab-menu-row"><button id="tab-entity-check" class="tab-item" role="tab">Entity Check <span class="wip-tag">WIP</span></button><span class="info-tip" data-tip="Finds the IFS projections (entities) the open flow, a whole package or an organisation uses and shows whether each one is enabled in an IFS instance. Disabled ones can be switched on per projection, after your confirmation."></span></div>
+            <div class="tab-menu-row"><button id="tab-permission-check" class="tab-item" role="tab">Permission Check</button><span class="info-tip" data-tip="Finds every IFS projection the flow open in the Designer calls and compares them with what an IFS user is allowed to use. Per connector (they can run as the user or the IAM client user), for one user or some permission sets. Read-only so far; adding the missing permissions comes next."></span></div>
+            <div class="tab-menu-row"><button id="tab-event-triggers" class="tab-item" role="tab">Event Triggers</button><span class="info-tip" data-tip="Triggers a Flow automation from an IFS event. Pick an automation with an active webhook, the IFS instance and an event; the tab then creates the XSLT transformer C_XML_TO_JSON_FLAT (once per IFS instance, an existing one is kept; it flattens the IFS XML into one-level JSON), the routing address (pointing at the automation), the routing rule (application message, the event as message function, the queue), the event action and the event parameters (the automation input variables mapped to event columns) in IFS. Nothing is created before you confirm the preview, existing objects are reused and nothing is ever deleted."></span></div>
+          </div>
         </div>
-      </div>
-      <div class="tab-group">
-        <button class="tab tab-group-btn" aria-haspopup="true" aria-expanded="false">
-          Flow Functions<span class="tab-caret" aria-hidden="true"></span>
-        </button>
-        <div class="tab-menu">
-          <div class="tab-menu-row"><button id="tab-api-modules" class="tab-item" role="tab">API Modules</button><span class="info-tip" data-tip="Turns an OpenAPI 3.x or Swagger 2.0 description into a Flowscript module and adds it to the flow open in the Designer tab."></span></div>
-          <div class="tab-menu-row"><button id="tab-flows" class="tab-item" role="tab">Import/Export</button><span class="info-tip" data-tip="Export flows and whole packages with the modules and sub-flows they use, import such a file, or copy them straight to another organisation or package. For each module you choose to use, update or create it in the target; imported modules are committed; flows are saved with all their steps and committed by you in the Designer."></span></div>
-          <div class="tab-menu-row"><button id="tab-classic-migration" class="tab-item" role="tab">Flow Classic Migration <span class="wip-tag">WIP</span></button><span class="info-tip" data-tip="Moves flows from Novacura Flow Classic to Flow Connect. Load a Classic export (.wap or .flow), map the Classic connectors to Connect connectors and choose the organisation and package. Every flow is translated step by step and created in Connect with its steps saved (not committed: check it and commit in the Designer). Flows that other flows include are created first. IFS OData steps get their Flow module generated from the IFS instance you pick."></span></div>
-          <div class="tab-menu-row"><button id="tab-flow-docs" class="tab-item" role="tab">Documentation</button><span class="info-tip" data-tip="Creates documentation of the flow open in the Designer tab for people and LLMs: what it does, its steps, every asset it uses (recursively), which flows use it and, if you want, which IFS events call it. Download the LLM file and give it to an LLM."></span></div>
-          <div class="tab-menu-row"><button id="tab-step-recorder" class="tab-item" role="tab">Step Recorder</button><span class="info-tip" data-tip="Records what you do in the Flow web client (app.novacura.com): every click, input and selection becomes a numbered step with a screenshot and a ready sentence in German, English or French. Pause to skip private screens; password fields are never captured."></span></div>
-          <div class="tab-menu-row"><button id="tab-module-compare" class="tab-item" role="tab">Module Compare</button><span class="info-tip" data-tip="After an IFS upgrade: generates every IFS module of an organisation or package fresh from the upgraded IFS instance, diffs it against the module in Flow and shows which functions and types your flows use are affected, rated by severity. Modules can be updated from the results."></span></div>
-          <div class="tab-menu-row"><button id="tab-event-triggers" class="tab-item" role="tab">Event Triggers</button><span class="info-tip" data-tip="Triggers a Flow automation from an IFS event. Pick an automation with an active webhook, the IFS instance and an event; the tab then creates the XSLT transformer C_XML_TO_JSON_FLAT (once per IFS instance, an existing one is kept; it flattens the IFS XML into one-level JSON), the routing address (pointing at the automation), the routing rule (application message, the event as message function, the queue), the event action and the event parameters (the automation input variables mapped to event columns) in IFS. Nothing is created before you confirm the preview, existing objects are reused and nothing is ever deleted."></span></div>
-          <div class="tab-menu-row"><button id="tab-step-pin" class="tab-item" role="tab">Pin Step</button><span class="info-tip" data-tip="Keeps a read-only copy of the step window open in the Flow Designer (its code and settings) here in the side panel, so you can look at it while you edit another step. Nothing is changed in the flow or the Designer."></span></div>
-          <div class="tab-menu-row"><button id="tab-flow-analysis" class="tab-item" role="tab">Flow Analysis <span class="wip-tag">WIP</span></button><span class="info-tip" data-tip="Shows what changed in the open flow, and in everything it uses, since the version deployed on an environment (Test, Prod…): changed assets with their versions, changed steps, and field by field what differs, with a line diff for scripts. Read-only."></span></div>
-          <div class="tab-menu-row"><button id="tab-commit-chain" class="tab-item" role="tab">Commit Dependencies</button><span class="info-tip" data-tip="Commits the open flow and everything it uses, bottom to top: modules and sub-flows first, then the flows that use them, each pointing at the new versions below. You see what needs a commit first and can undo every commit. Optionally deploys afterwards."></span></div>
+        <div class="tab-group">
+          <div class="tab-group-title">Flow Functions</div>
+          <div class="tab-menu">
+            <div class="tab-menu-row"><button id="tab-api-modules" class="tab-item" role="tab">API Modules</button><span class="info-tip" data-tip="Turns an OpenAPI 3.x or Swagger 2.0 description into a Flowscript module and adds it to the flow open in the Designer tab."></span></div>
+            <div class="tab-menu-row"><button id="tab-flows" class="tab-item" role="tab">Import/Export</button><span class="info-tip" data-tip="Export flows and whole packages with the modules and sub-flows they use, import such a file, or copy them straight to another organisation or package. For each module you choose to use, update or create it in the target; imported modules are committed; flows are saved with all their steps and committed by you in the Designer."></span></div>
+            <div class="tab-menu-row"><button id="tab-classic-migration" class="tab-item" role="tab">Flow Classic Migration <span class="wip-tag">WIP</span></button><span class="info-tip" data-tip="Moves flows from Novacura Flow Classic to Flow Connect. Load a Classic export (.wap or .flow), map the Classic connectors to Connect connectors and choose the organisation and package. Every flow is translated step by step and created in Connect with its steps saved (not committed: check it and commit in the Designer). Flows that other flows include are created first. IFS OData steps get their Flow module generated from the IFS instance you pick."></span></div>
+            <div class="tab-menu-row"><button id="tab-flow-docs" class="tab-item" role="tab">Documentation</button><span class="info-tip" data-tip="Creates documentation of the flow open in the Designer tab for people and LLMs: what it does, its steps, every asset it uses (recursively), which flows use it and, if you want, which IFS events call it. Download the LLM file and give it to an LLM."></span></div>
+            <div class="tab-menu-row"><button id="tab-step-recorder" class="tab-item" role="tab">Step Recorder</button><span class="info-tip" data-tip="Records what you do in the Flow web client (app.novacura.com): every click, input and selection becomes a numbered step with a screenshot and a ready sentence in German, English or French. Pause to skip private screens; password fields are never captured."></span></div>
+            <div class="tab-menu-row"><button id="tab-module-compare" class="tab-item" role="tab">Module Compare</button><span class="info-tip" data-tip="After an IFS upgrade: generates every IFS module of an organisation or package fresh from the upgraded IFS instance, diffs it against the module in Flow and shows which functions and types your flows use are affected, rated by severity. Modules can be updated from the results."></span></div>
+            <div class="tab-menu-row"><button id="tab-step-pin" class="tab-item" role="tab">Pin Step</button><span class="info-tip" data-tip="Keeps a read-only copy of the step window open in the Flow Designer (its code and settings) here in the side panel, so you can look at it while you edit another step. Nothing is changed in the flow or the Designer."></span></div>
+            <div class="tab-menu-row"><button id="tab-flow-analysis" class="tab-item" role="tab">Flow Analysis</button><span class="info-tip" data-tip="Analyses a flow, a package or a whole organisation: errors and warnings per step (with a link into the Designer), phrases and translations, the IFS projections, PL/SQL APIs, views and tables the flows use (APPs10 table with Excel/CSV export), a text search across every flow, and a version comparison (deployed versions per environment, older versions, unsaved changes) down to the changed steps and fields in each asset. Read-only."></span></div>
+            <div class="tab-menu-row"><button id="tab-commit-chain" class="tab-item" role="tab">Commit Dependencies</button><span class="info-tip" data-tip="Commits the open flow and everything it uses, bottom to top: modules and sub-flows first, then the flows that use them, each pointing at the new versions below. You see what needs a commit first and can undo every commit. Optionally deploys afterwards."></span></div>
+          </div>
         </div>
+        <div class="tab-group tab-group-solo"><button id="tab-basic-data" class="tab-item tab-group-title" role="tab">Settings</button></div>
+      </nav>
       </div>
-      <button id="tab-basic-data" class="tab" role="tab">Basic Data</button>
-    </nav>
-    <div id="tabSubheader" class="tab-subheader" aria-live="polite"></div>
+    </aside>
 
+    <div class="split-bar" id="splitBar" hidden><span id="splitIcon" class="slim-icon"></span><span id="splitName" class="slim-name"></span><button type="button" id="splitClose" class="split-close" title="Close the split view" aria-label="Close the split view">×</button></div>
     <section id="panel-tracker" role="tabpanel" hidden>
       <div class="section-head">
       <label class="toggle" title="Pause or resume tracking">
@@ -151,7 +164,7 @@
         <button id="qrRefreshBtn">Refresh</button>
       </div>
       <div class="list-toolbar">
-        <span class="section-head"><span class="list-count" id="qrCount"></span><span class="info-tip" data-tip="Each report is a SQL file in your own folder of the GitHub repo set in Basic Data. Group them in expandable folders, e.g. one per customer: create a folder with New folder, then drag reports onto it (folders are remembered in this browser profile and do not change the repo). Deploy creates or updates the Quick Report on an IFS instance and grants the permission sets you tick. Module, shown once a report is deployed, creates the Flow module for it and activates it in the open flow."></span></span>
+        <span class="section-head"><span class="list-count" id="qrCount"></span><span class="info-tip" data-tip="Each report is a SQL file in your own folder of the GitHub repo set in Settings. Group them in expandable folders, e.g. one per customer: create a folder with New folder, then drag reports onto it (folders are remembered in this browser profile and do not change the repo). Deploy creates or updates the Quick Report on an IFS instance and grants the permission sets you tick. Module, shown once a report is deployed, creates the Flow module for it and activates it in the open flow."></span></span>
         <span class="toolbar-buttons"><button id="qrNewFolderBtn">New folder</button><button id="qrNewBtn" class="btn-primary">New report</button></span>
       </div>
       <div id="qrNewFolderRow" class="qr-newfolder" hidden>
@@ -184,9 +197,11 @@
       <div class="list-toolbar">
         <button id="clNewBtn" class="btn-primary">New LU</button>
         <button id="clImportBtn">Import Properties</button>
+        <button id="clLoadFlowPropsBtn" disabled>Load Flow Properties</button>
         <button id="clRefreshBtn">Refresh</button>
       </div>
-      <div class="section-head"><h2>My library</h2><span class="info-tip" data-tip="LU designs saved in your own folder of the GitHub repo. Deploy creates the LU and any new attributes on an IFS instance, approves and publishes them and grants the permission sets you tick. Import Properties turns Flow table properties from a file into LUs to deploy, without saving them here."></span></div>
+      <p id="clLoadFlowPropsHint" class="lu-note" hidden></p>
+      <div class="section-head"><h2>My library</h2><span class="info-tip" data-tip="LU designs saved in your own folder of the GitHub repo. Deploy creates the LU and any new attributes on an IFS instance, approves and publishes them and grants the permission sets you tick. Import Properties turns Flow table properties from a file into LUs to deploy, without saving them here. Load Flow Properties (enabled when your Flow organisation has a FlowProperties module and a Flow Designer tab is open and signed in) loads the LUs of that module the same way."></span></div>
       <input id="clLibrarySearch" type="search" placeholder="Filter my LUs…" />
       <div id="clLibraryHint" class="empty-state" hidden></div>
       <ul id="clLibraryList" class="qr-list"></ul>
@@ -194,11 +209,18 @@
       <div class="section-head"><h2>On an IFS instance</h2><span class="info-tip" data-tip="Custom LUs that already exist on the chosen instance. Add attributes opens the editor for that LU; Module creates the Flow module for the LU's projection and activates it in the open flow."></span></div>
       <select id="clInstanceSelect"></select>
       <div id="clEnvHint" class="empty-state" hidden></div>
+      <div id="clModuleBar" class="cl-module" hidden>
+        <div class="section-head"><h3>Flow module from these LUs</h3><span class="info-tip" data-tip="Builds or updates a Flow module in the organisation's App Library from the LUs ticked below, without importing or deploying anything: for each LU its readable Set with create, update and delete functions is generated from its projection on this instance. Needs a Flow Designer tab opened once. An existing FlowProperties module keeps the LUs it already has."></span></div>
+        <label class="fd-default"><input type="checkbox" id="clModuleAll" /> Select all LUs</label>
+        <input id="clModuleName" type="text" value="FlowProperties" autocomplete="off" aria-label="Flow module name" />
+        <button id="clModuleBtn" class="btn-primary" disabled>Create / update module</button>
+        <div id="clModuleResult" class="empty-state" hidden></div>
+      </div>
       <ul id="clEnvList" class="qr-list"></ul>
     </section>
 
     <section id="panel-flow-deps" role="tabpanel" hidden>
-      <div class="section-head"><h2>Select IFS instance</h2><span class="info-tip" data-tip="Choose the IFS instance (from Basic Data) and hit Scan. The scan reads routing addresses, active workflows (their BPMN diagrams), event actions and published page commands and finds every call to the addresses under Search for. The results open in a new tab, grouped per Flow endpoint. Large instances take a minute, since every active workflow diagram is downloaded. Read-only."></span></div>
+      <div class="section-head"><h2>Select IFS instance</h2><span class="info-tip" data-tip="Choose the IFS instance (from Settings) and hit Scan. The scan reads routing addresses, active workflows (their BPMN diagrams), event actions and published page commands and finds every call to the addresses under Search for. The results open in a new tab, grouped per Flow endpoint. Large instances take a minute, since every active workflow diagram is downloaded. Read-only."></span></div>
       <select id="fdInstanceSelect"></select>
       <div class="section-head"><h2>Search for</h2><span class="info-tip" data-tip="The addresses the scan looks for. Each entry matches anywhere inside a URL or text, so a part of an address works too (e.g. novacura.com or 10.49.101). Add as many as you need; untick the Novacura hosts to search only your own."></span></div>
       <label class="fd-default"><input type="checkbox" id="fdUseDefaults" checked /> run.novacura.com, app.novacura.com</label>
@@ -349,7 +371,7 @@
       <div id="mcOrgHint" class="empty-state" hidden></div>
       <div class="section-head"><h2>Package</h2><span class="info-tip" data-tip="All packages compares every module in the organisation. With one package, its modules and the global App Library modules are compared, and only that package's flows (plus App Library flows) are checked for where they are used."></span></div>
       <select id="mcPackageSelect"><option value="">All packages</option></select>
-      <div class="section-head"><h2>IFS instance</h2><span class="info-tip" data-tip="The upgraded IFS instance (from Basic Data). Each module that was generated from an IFS projection is generated again from this instance's metadata with Flow's code generator, then compared. Nothing is written to Flow or IFS by the scan."></span></div>
+      <div class="section-head"><h2>IFS instance</h2><span class="info-tip" data-tip="The upgraded IFS instance (from Settings). Each module that was generated from an IFS projection is generated again from this instance's metadata with Flow's code generator, then compared. Nothing is written to Flow or IFS by the scan."></span></div>
       <select id="mcInstanceSelect"></select>
       <button id="mcScanBtn" class="btn-primary fd-scan-btn" disabled>Scan</button>
       <div id="mcHint" class="empty-state" hidden></div>
@@ -383,7 +405,7 @@
       </div>
 
       <div class="cm-card">
-        <div class="section-head"><h2>4. IFS instance</h2><span class="info-tip" data-tip="The IFS instance (from Basic Data) the Classic flows talked to. Needed only for flows with IFS OData steps: their Flow modules are generated from this instance's metadata and committed into the package. Preselected from the Classic environment name."></span></div>
+        <div class="section-head"><h2>4. IFS instance</h2><span class="info-tip" data-tip="The IFS instance (from Settings) the Classic flows talked to. Needed only for flows with IFS OData steps: their Flow modules are generated from this instance's metadata and committed into the package. Preselected from the Classic environment name."></span></div>
         <select id="cmInstance"></select>
       </div>
 
@@ -415,7 +437,7 @@
         <input id="etKey" type="password" autocomplete="off" placeholder="Access key…" />
         <p id="etKeyHint" class="list-count"></p>
       </div>
-      <div class="section-head"><h2>IFS</h2><span class="info-tip" data-tip="The IFS instance (from Basic Data) that gets the routing address, rule and event action. It defaults to the instance selected in the other tabs."></span></div>
+      <div class="section-head"><h2>IFS</h2><span class="info-tip" data-tip="The IFS instance (from Settings) that gets the routing address, rule and event action. It defaults to the instance selected in the other tabs."></span></div>
       <select id="etInstance"></select>
       <div id="etIfsFields" hidden>
         <select id="etEvent"></select>
@@ -488,7 +510,7 @@
 
     <section id="panel-permission-sets" role="tabpanel" hidden>
       <div class="banner banner-warning"><span><strong>WIP:</strong> not tested against a live IFS. Reading is safe; creating permission sets and removing grants are not confirmed live. Try it on test instances first.</span></div>
-      <div class="section-head"><h2>Instances</h2><span class="info-tip" data-tip="Pick the two IFS instances from Basic Data. They are called A and B; in Copy and Sync you choose which one is the reference."></span></div>
+      <div class="section-head"><h2>Instances</h2><span class="info-tip" data-tip="Pick the two IFS instances from Settings. They are called A and B; in Copy and Sync you choose which one is the reference."></span></div>
       <select id="pscInstA" aria-label="Instance A"></select>
       <select id="pscInstB" aria-label="Instance B"></select>
       <div class="section-head"><h3>Permission sets</h3><span class="info-tip" data-tip="All customer permission sets of both instances (IFS-delivered ones are left out). The tag says where each exists. Tick as many as you like; the filter only narrows the list, and All / None act on the visible rows."></span></div>
@@ -524,27 +546,27 @@
     </section>
 
     <section id="panel-flow-analysis" role="tabpanel" hidden>
-      <div class="cm-toolbar">
+      <div class="fa-head">
         <span id="faSessionHint" class="api-hint" hidden></span>
-        <button id="faRefreshBtn" class="btn-ghost" title="Read the open flow and its assets again">&#8635; Refresh</button>
+        <dl id="faContext" class="fa-ctx" hidden></dl>
+        <p id="faOpenHint" class="fa-note">Open build.novacura.com in this tab: an organisation, a package or a flow.</p>
+        <div class="fa-run">
+          <button id="faAnalyseBtn" class="btn-primary" disabled>Analyse</button>
+          <button id="faVersionsBtn" hidden>Compare versions</button>
+          <button id="faOlderBtn" hidden>Compare with current version</button>
+          <label class="fa-check" title="Leave out calls to IFS framework packages ending in _SYS (Client_SYS, Error_SYS, …)"><input type="checkbox" id="faIgnoreSys" checked /> Ignore _SYS packages</label>
+          <span class="info-tip" data-tip="Follows the Hub tab: a flow open in the Designer, a package page or the organisation. Analyse: errors and warnings per step (click a step to show it in the Designer), phrases and translations, the IFS projections, PL/SQL APIs, views and tables the flows use, and the APPs10 table with Excel/CSV export. On the organisation page the hierarchy is shown: click a package or an application to analyse it. Compare versions: the open flow against the version deployed on each environment, any older committed version or the unsaved changes, down to the changed steps and fields in every asset. Export (in the results): the flow with everything it uses as a zip of JSON and FlowScript files. Search looks in names, step labels, every text in a step (SQL, scripts, conditions), phrases and module source. Everything is read-only."></span>
+        </div>
+        <form id="faSearchForm" class="fa-search" autocomplete="off" hidden>
+          <input id="faSearchQ" type="search" placeholder="Search text" aria-label="Search text" />
+          <button id="faSearchBtn" type="submit" disabled>Search</button>
+        </form>
+        <div id="faSearchChecks" class="fa-checks" hidden>
+          <label class="fa-check"><input type="checkbox" id="faSearchCase" /> Match case</label>
+          <label class="fa-check"><input type="checkbox" id="faSearchWord" /> Whole word</label>
+        </div>
       </div>
-      <div class="cm-card">
-        <div class="section-head"><h2>1. Open flow</h2><span class="info-tip" data-tip="The flow open in the Flow Designer tab, with the organisation and package. Together with every asset it uses (modules, components, sub-flows, at any depth) it is what gets compared."></span></div>
-        <dl id="faContext" class="fa-ctx" hidden>
-          <dt>Organisation</dt><dd id="faOrg"></dd>
-          <dt>Flow</dt><dd id="faFlow"></dd>
-          <dt>Package</dt><dd id="faPackage"></dd>
-        </dl>
-        <p id="faOpenHint" class="api-hint">Open an app, page or automation in the Flow Designer.</p>
-      </div>
-      <div class="cm-card" id="faEnvCard">
-        <div class="section-head"><h2>2. Compare with</h2><span class="info-tip" data-tip="The environment whose deployed version the open flow is compared with. Only reads: the deployed version, the versions of everything it uses, and their content. Nothing is changed or deployed."></span></div>
-        <label class="cm-field">Environment <select id="faEnv" disabled></select></label>
-        <label class="fa-check"><input type="checkbox" id="faIgnoreSys" checked /> Ignore _SYS packages <span class="info-tip" data-tip="Leaves out assets of packages whose name starts with _SYS (system packages)."></span></label>
-        <p id="faEnvNote" class="api-hint" hidden></p>
-        <button id="faCompareBtn" class="btn-primary" disabled>Compare with deployed version</button>
-      </div>
-      <div class="cm-card" id="faResult" hidden></div>
+      <div id="faResult" class="fa-result" hidden></div>
     </section>
 
     <section id="panel-step-pin" role="tabpanel" hidden>
@@ -565,6 +587,12 @@
     </section>
 
     <section id="panel-basic-data" role="tabpanel" hidden>
+      <div class="section-head"><h2>Flow Designer</h2><span class="info-tip" data-tip="Shows the connector name above every step that uses one in the Flow Designer (Database, REST, PowerShell ...). Same switch as in the header at the top."></span></div>
+      <label class="tab-vis-item"><input type="checkbox" id="clToggle2" /> Connector labels</label>
+      <hr class="section-divider" />
+      <div class="section-head"><h2>Tabs in the sidebar</h2><span class="info-tip" data-tip="Choose which tabs appear in the sidebar on the right. Unticked tabs are hidden until you tick them again. Settings is always shown. Your choice is saved in this browser."></span></div>
+      <div id="tabVisList" class="tab-vis-list"></div>
+      <hr class="section-divider" />
       <div class="section-head"><h2>IFS instances</h2><span class="info-tip" data-tip="The IFS environments Novacura Buddy works with. Click one to select it for the Projection Tracker tab; Test asks IFS for a fresh token. Client secrets are encrypted with your master password and stay in this browser."></span></div>
       <ul id="instanceList" class="instance-list"></ul>
       <div class="section-head"><h2 id="instanceFormTitle">Add instance</h2><span class="info-tip" data-tip="Fill in the fields to add an IFS environment. Click Edit on an instance above to change its name, URL, token endpoint or client ID; leave the client secret empty to keep the saved one. The master password is needed to check the connection."></span></div>
@@ -588,7 +616,7 @@
       </form>
       <button id="githubMoveBtn" class="btn-ghost" hidden title="One-time: move reports saved before per-user folders into your own folder">Move unowned reports into my folder</button>
       <hr class="section-divider" />
-      <div class="section-head"><h2>Backup &amp; restore</h2><span class="info-tip" data-tip="Saves your Basic Data (IFS instances, GitHub settings, master password check) and small settings to a file, and loads them back. Secrets stay encrypted with your master password in the file, so you need the same password after restoring. Make a backup before removing the extension or moving it to another folder or PC. Restoring replaces the matching settings on this browser."></span></div>
+      <div class="section-head"><h2>Backup &amp; restore</h2><span class="info-tip" data-tip="Saves your Settings (IFS instances, GitHub settings, master password check) and small settings to a file, and loads them back. Secrets stay encrypted with your master password in the file, so you need the same password after restoring. Make a backup before removing the extension or moving it to another folder or PC. Restoring replaces the matching settings on this browser."></span></div>
       <div class="search-row">
         <button id="backupExportBtn" class="btn-ghost">Export settings</button>
         <button id="backupImportBtn" class="btn-ghost">Restore from file…</button>
@@ -636,7 +664,15 @@
     <script src="panels/classic-migration.js"></script>
     <script src="panels/flow-ui.js"></script>
     <script src="panels/commit-chain.js"></script>
-    <script src="lib/flow-analysis.js"></script>
+    <script src="lib/flow-analysis/analysis.js"></script>
+    <script src="lib/flow-analysis/render.js"></script>
+    <script src="lib/flow-analysis/diff.js"></script>
+    <script src="lib/flow-analysis/export.js"></script>
+    <script src="lib/flow-analysis/flow-export.js"></script>
+    <script src="lib/flow-analysis/hub.js"></script>
+    <script src="lib/flow-analysis/tree.js"></script>
+    <script src="lib/flow-analysis/search.js"></script>
+    <script src="lib/flow-analysis/hub-context.js"></script>
     <script src="panels/flow-analysis.js"></script>
     <script src="panels/module-compare.js"></script>
     <script src="panels/flow-docs.js"></script>
@@ -649,6 +685,7 @@
     <script src="panels/permission-set-compare.js"></script>
     <script src="lib/step-pin-store.js"></script>
     <script src="panels/step-pin.js"></script>
+    <script src="panels/tab-icons.js"></script>
     <script src="sidepanel.js"></script>
   </body>
 </html>

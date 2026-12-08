@@ -1,5 +1,5 @@
 /** Instance select + permission-set checklist, shared by the Quick Report and Custom LU deploy
- *  forms. Instances come from Basic Data; ticks are pre-set from the per-instance memory and those sets are listed first. */
+ *  forms. Instances come from Settings; ticks are pre-set from the per-instance memory and those sets are listed first. */
 function renderPermissionPicker(container, { send, onError, emptySetsText, onChange, presetBaseUrl }) {
   const select = document.createElement("select");
   const sets = document.createElement("div");
@@ -12,7 +12,7 @@ function renderPermissionPicker(container, { send, onError, emptySetsText, onCha
     if (!response.ok) return onError(response.error);
     const instances = response.instances.slice().sort((a, b) => a.name.localeCompare(b.name));
     if (!instances.length) {
-      sets.textContent = "No IFS instances yet — add one in Basic Data.";
+      sets.textContent = "No IFS instances yet — add one in Settings.";
       select.hidden = true;
       return;
     }

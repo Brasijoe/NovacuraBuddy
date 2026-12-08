@@ -185,9 +185,6 @@ async function refreshProjections() {
   if (!trackedResponse || !designerResponse) return;
 
   document.getElementById("designerDot").classList.toggle("is-open", designerResponse.open);
-  const hint = document.getElementById("designerHint");
-  hint.textContent = designerBlockReason(designerResponse);
-  hint.hidden = !hint.textContent;
 
   const trackedByName = new Map(trackedResponse.tracked.map((t) => [t.projectionName.toUpperCase(), t]));
   const trackedNames = trackedResponse.tracked.slice().sort((a, b) => b.firstSeenAt - a.firstSeenAt).map((row) => row.projectionName);

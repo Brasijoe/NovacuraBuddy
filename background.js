@@ -10,6 +10,7 @@ importScripts(
   "lib/flow-connect-rest.js",
   "lib/tracking.js",
   "lib/flow-designer-tab.js",
+  "lib/flow-analysis/hub-context.js",
   "lib/module-merge.js",
   "lib/flow-modules.js",
   "lib/flow-transfer.js",
@@ -17,7 +18,6 @@ importScripts(
   "lib/flow-step-sql.js",
   "lib/flow-commit-chain.js",
   "lib/flow-environments.js",
-  "lib/flow-analysis.js",
   "lib/flow-token.js",
   "lib/ifs-client.js",
   "lib/ifs-permissions.js",
@@ -216,6 +216,8 @@ chrome.webRequest.onBeforeSendHeaders.addListener(
       if (!flowToken.get()) log("Captured a Novacura Flow session token from", details.url);
       flowToken.set(token);
       persistFlowToken(token);
+      const fromHub = String(details.initiator || "").startsWith("https://build.novacura.com"); // the Hub page's own calls, not Buddy's
+      if (fromHub) faTokenWaiters = faTokenWaiters.filter((w) => (w.old !== token ? (w.resolve(true), false) : true)); // Flow Analysis sign-in (faSignIn)
     } else if (diagnosticLogsLeft > 0 && details.type === "xmlhttprequest") {
       diagnosticLogsLeft--;
       const headerNames = (details.requestHeaders || []).map((h) => h.name);
@@ -259,11 +261,42 @@ async function refreshDesignerTabState() {
     tabId: activeTab.id,
     orgId: parsed.orgId,
     itemId: parsed.itemId,
+    versionId: ((/\/versions\/([^/?#]+)/.exec(String(activeTab.url || ""))) || [])[1] || null, // an older version open in the Designer
     packageId: samePlace ? designerTabState.packageId : null,
     packageResolved: samePlace ? !!designerTabState.packageResolved : false
   };
   await persistDesignerTabState();
 }
+
+/* The sites Buddy works on: the Flow Designer and Hub (build.novacura.com), the Flow web client (app.novacura.com),
+   the IFS Cloud instances added in Settings, any other IFS Cloud page (…/main/ifsapplications/…, so a new instance can be
+   added from it) and Buddy's own pages. As in the Flow Analysis extension, the side panel is switched on per tab, only on
+   these sites: on any other tab the toolbar button is disabled (Chrome shows it grey) and the panel is switched off there, so
+   Chrome hides it on that tab and shows it again, as it was, when the user comes back to the tab. */
+const BUDDY_HOSTS = new Set(["build.novacura.com", "app.novacura.com"]);
+async function isBuddySite(url) {
+  let u;
+  try { u = new URL(url || ""); } catch { return false; }
+  if (u.protocol === "chrome-extension:") return u.host === chrome.runtime.id;
+  if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+  if (BUDDY_HOSTS.has(u.hostname) || u.pathname.startsWith("/main/ifsapplications/")) return true;
+  return !!IfsInstances.findInstanceForHost(await instanceStore.listInstances().catch(() => []), u.hostname);
+}
+async function refreshActionForTab(tab) {
+  if (!tab || tab.id == null || tab.id < 0) return;
+  const on = await isBuddySite(tab.url || tab.pendingUrl);
+  (on ? chrome.action.enable(tab.id) : chrome.action.disable(tab.id)).catch(() => {});
+  chrome.sidePanel.setOptions(on ? { tabId: tab.id, path: "sidepanel.html", enabled: true } : { tabId: tab.id, enabled: false }).catch(() => {});
+}
+async function refreshActionForAllTabs() {
+  for (const t of await chrome.tabs.query({}).catch(() => [])) await refreshActionForTab(t);
+}
+chrome.tabs.onActivated.addListener(({ tabId }) => chrome.tabs.get(tabId).then(refreshActionForTab, () => {}));
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => refreshActionForTab(tab));
+chrome.tabs.onCreated.addListener(refreshActionForTab);
+chrome.sidePanel.setOptions({ enabled: false }).catch(() => {}); // no panel by default; Buddy's sites switch it on for their tabs
+chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && changes.ifsInstances) refreshActionForAllTabs(); });
+refreshActionForAllTabs();
 
 chrome.tabs.onActivated.addListener(() => refreshDesignerTabState());
 chrome.tabs.onUpdated.addListener(() => refreshDesignerTabState());
@@ -271,6 +304,43 @@ chrome.tabs.onRemoved.addListener(() => refreshDesignerTabState());
 chrome.windows.onFocusChanged.addListener((windowId) => {
   if (windowId !== chrome.windows.WINDOW_ID_NONE) refreshDesignerTabState();
 });
+
+/* Flow Analysis: one read-only proxy for the side panel. Only GETs, plus the two lookups that are POSTs but only read
+   (versions/batch and deploymentoverview). Never anything that saves, commits, deploys or deletes. */
+const FA_READ_POST = /\/(?:version\/api\/v2\/organization\/[^/]+\/versions\/batch|application\/api\/v2\/organisations\/[^/]+\/packages\/[^/]+\/deploymentoverview)$/;
+async function faHub({ path, text, json }) {
+  const token = flowToken.get();
+  if (!token) return { ok: false, status: 401, error: "No Novacura Flow session found yet — open or interact with a Flow tab (build.novacura.com) first." };
+  const p = String(path || "");
+  if (!p.startsWith("/admin/") || p.includes("..") || /[\s\\]/.test(p)) return { ok: false, status: 0, error: "Flow Analysis only reads from the Flow admin API." };
+  const post = json !== undefined;
+  if (post && !FA_READ_POST.test(p.split("?")[0])) return { ok: false, status: 0, error: "Flow Analysis only makes read-only calls." };
+  const headers = { Authorization: `Bearer ${token}`, "X-Origin": "FlowApplication", Accept: text ? "*/*" : "application/json" };
+  const res = await fetch(FlowConnectRest.FLOW_CONNECT_BASE_URL + p, post ? { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(json) } : { headers });
+  if (res.status === 401) flowToken.clear();
+  if (!res.ok) return { ok: false, status: res.status, error: `HTTP ${res.status} for ${p}` };
+  return { ok: true, status: res.status, body: text ? await res.text() : await res.json() };
+}
+
+/* Flow Analysis sign-in, as in the extension (lib/signin.js): without a valid Flow token (or force, after a 401) the active
+   Hub tab is reloaded, so the Hub makes its own API calls again and the token is picked up from them. Waits up to 30 s. */
+let faTokenWaiters = [];
+async function faSignIn({ force }) {
+  if (!force && flowToken.get()) return { ok: true };
+  let tab = null;
+  try {
+    const win = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+    [tab] = await chrome.tabs.query({ active: true, windowId: win.id });
+  } catch { tab = null; }
+  if (!tab || !hubContext(tab.url || "")) return { ok: !!flowToken.get() };
+  const fresh = new Promise((resolve) => {
+    const w = { old: flowToken.get(), resolve };
+    faTokenWaiters.push(w);
+    setTimeout(() => { faTokenWaiters = faTokenWaiters.filter((x) => x !== w); resolve(false); }, 30000);
+  });
+  await chrome.tabs.reload(tab.id);
+  return { ok: await fresh };
+}
 
 function boundFlowFetch() {
   const token = flowToken.get();
@@ -357,6 +427,30 @@ async function handleFlowPropertiesPreflight({ moduleName: requested } = {}) {
   }
 }
 
+/** The last committed version's source of a module, or null when the head is the committed one. */
+async function readCommittedModuleSource(flowFetch, orgId, assetId) {
+  const info = await FlowModules.getModuleAsset({ flowFetch, orgId, packageId: null, assetId });
+  const head = info.mainBranch && info.mainBranch.headVersionId;
+  const designer = await FlowDesignerTab.getDesignerData({ flowFetch, orgId, itemId: assetId });
+  const committedId = designer && designer.lastCommittedVersionId;
+  if (!committedId || committedId === head) return null;
+  return FlowTransfer.readModuleSource({ flowFetch, orgId, assetId, versionId: committedId });
+}
+
+/** CL_FLOW_PROPERTIES_LOAD: whether the org's FlowProperties module exists (probe) and the Custom LUs it holds,
+ *  for the LU editor's "Load Flow Properties". The head's source plus any block only the committed version has. */
+async function handleFlowPropertiesLoad({ probe, prefix }) {
+  const { orgId, flowFetch } = await flowPropertiesContext();
+  const asset = await FlowModules.findExistingModule({ flowFetch, orgId, packageId: null, projectionName: FlowPropertiesModule.MODULE_NAME });
+  if (!asset) return { exists: false, lus: [] };
+  if (probe) return { exists: true, lus: [] };
+  const head = await FlowModules.getModuleSource({ flowFetch, orgId, packageId: null, assetId: asset.id });
+  let committed = null;
+  try { committed = await readCommittedModuleSource(flowFetch, orgId, asset.id); } catch (e) { /* head only */ }
+  const { source } = FlowPropertiesModule.recoverFromCommitted(head, committed);
+  return { exists: true, lus: FlowPropertiesModule.luDefinitionsFromModule(source, { prefix }) };
+}
+
 async function handleFlowPropertiesModule({ baseUrl, luNames, masterPassword, moduleName: requested }) {
   const { orgId, flowFetch } = await flowPropertiesContext();
   const tab = { orgId };
@@ -381,6 +475,8 @@ async function handleFlowPropertiesModule({ baseUrl, luNames, masterPassword, mo
       if (!asset) return null;
       return { asset, source: await FlowModules.getModuleSource({ flowFetch, orgId: tab.orgId, packageId: null, assetId: asset.id }) };
     },
+    // The head version can read back empty or stale; the last committed version is the safety net for LUs imported earlier.
+    readCommitted: (asset) => readCommittedModuleSource(flowFetch, tab.orgId, asset.id),
     commit: async (source, existingAsset) => {
       const asset = existingAsset || await FlowModules.createModuleAsset({ flowFetch, orgId: tab.orgId, packageId: null, projectionName: moduleName });
       await FlowModules.commitModuleCode({ flowFetch, orgId: tab.orgId, packageId: null, assetId: asset.id, flowScriptCode: source });
@@ -817,6 +913,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return sendResponse({ ok: true, orgId: (await flowPropertiesContext()).orgId });
         case "QR_PROJECTION_MODULE":
           return sendResponse({ ok: true, result: await handleQuickReportsModule(message) });
+        case "CL_FLOW_PROPERTIES_LOAD":
+          return sendResponse({ ok: true, ...(await handleFlowPropertiesLoad(message)) });
         case "CL_FLOW_PROPERTIES_MODULE":
           return sendResponse({ ok: true, ...(await handleFlowPropertiesModule(message)) });
         case "CL_DEPLOY": {
@@ -907,7 +1005,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         case "FLOW_CONTEXT": { // the open flow and the organisation the tab starts on
           const { [LAST_FLOW_ORG_KEY]: lastOrgId } = await chrome.storage.local.get(LAST_FLOW_ORG_KEY);
-          return sendResponse({ ok: true, orgId: designerTabState ? designerTabState.orgId : lastOrgId || null, itemId: designerTabState ? designerTabState.itemId : null, hasFlowToken: !!flowToken.get() });
+          let hub = null; // what the active Hub tab shows: a flow, a package or the organisation (Flow Analysis tab)
+          try {
+            const win = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+            const [activeTab] = await chrome.tabs.query({ active: true, windowId: win.id });
+            hub = activeTab ? hubContext(activeTab.url || "") : null;
+          } catch { hub = null; }
+          return sendResponse({ ok: true, orgId: designerTabState ? designerTabState.orgId : lastOrgId || null, itemId: designerTabState ? designerTabState.itemId : null, versionId: designerTabState ? designerTabState.versionId || null : null, hasFlowToken: !!flowToken.get(), hub });
         }
         case "FLOW_ENVIRONMENTS": { // the org's environments, and where the given flows are deployed
           const flowFetch = boundFlowFetch();
@@ -941,52 +1045,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const onProgress = (current, total, name) => chrome.runtime.sendMessage({ type: "CC_PROGRESS", orgId: message.orgId, current, total, name }).catch(() => {});
           return sendResponse({ ok: true, plan: await FlowCommitChain.plan({ flowFetch: boundFlowFetch(), orgId: message.orgId, rootId: message.rootId, scanResult: await assetScan(message.orgId, true), log, onProgress }) });
         }
-        // Flow Analysis (read-only): the open flow against the version deployed on an environment.
-        case "FA_ROOT": { // the open flow, the assets it uses (any depth) and the organisation's environments
-          const flowFetch = boundFlowFetch();
-          const designer = await FlowDesignerTab.getDesignerData({ flowFetch, orgId: message.orgId, itemId: message.itemId });
-          const scanResult = await assetScan(message.orgId);
-          const index = new Map(scanResult.assets.map((a) => [a.id, a]));
-          let packageId = null;
-          try { packageId = await FlowDesignerTab.resolvePackageId({ flowFetch, orgId: message.orgId, itemId: message.itemId }); } catch { /* global item */ }
-          let product = null;
-          if (packageId) {
-            const res = await flowFetch(`/admin/application/api/v2/organisations/${message.orgId}/packages/${packageId}/products/${message.itemId}`).catch(() => null);
-            product = res && res.ok ? await res.json().catch(() => null) : null;
-          }
-          const known = index.get(message.itemId) || {};
-          const pkg = (scanResult.packages || []).find((p) => p.id === packageId);
-          const assets = (designer.assets || []).map((r) => { const a = index.get(r.assetId) || {}; return { assetId: r.assetId, assetVersion: r.assetVersion, usedIndirectly: !!r.usedIndirectly, name: a.name || r.assetId, type: a.type || "", packageName: a.packageName || "" }; });
-          const environments = await FlowEnvironments.listEnvironments({ flowFetch, orgId: message.orgId });
-          const names = Object.fromEntries(scanResult.assets.map((a) => [a.id, { name: a.name, type: a.type }]));
-          return sendResponse({ ok: true, root: {
-            id: message.itemId, name: (product && product.name) || known.name || "", type: (product && product.type) || known.type || "", packageId, packageName: pkg ? pkg.name : "",
-            headVersionId: (product && product.mainBranch && product.mainBranch.headVersionId) || (known.mainBranch && known.mainBranch.headVersionId) || null
-          }, assets, environments: environments.filter((e) => e.type !== "dev"), names });
-        }
-        case "FA_DEPLOYED": { // the version of the flow deployed on one environment, and what it uses
-          const r = await FlowAnalysis.readDeployed({ flowFetch: boundFlowFetch(), orgId: message.orgId, packageId: message.packageId, productId: message.itemId, env: message.env, versionOverride: message.versionId || null });
-          return sendResponse({ ok: true, versionId: r.versionId, assets: r.assets, tried: r.tried });
-        }
-        case "FA_ASSET": { // one asset at two versions: its changed steps (flow, component) or code (module)
-          const flowFetch = boundFlowFetch();
-          const { orgId, assetId, fromVersion, toVersion, headVersionId, assetType: type } = message;
-          const out = { assetId, fromVersion, toVersion, steps: [], arrows: 0, root: [], code: null, tried: [] };
-          const infos = await FlowAnalysis.readVersionInfos({ flowFetch, orgId, itemId: assetId, versionIds: [fromVersion, toVersion].filter(Boolean) }).catch(() => ({}));
-          out.info = infos;
-          if (type === "module") {
-            const [a, b] = await Promise.all([fromVersion ? FlowAnalysis.readModuleCode({ flowFetch, orgId, itemId: assetId, versionId: fromVersion }) : "", toVersion ? FlowAnalysis.readModuleCode({ flowFetch, orgId, itemId: assetId, versionId: toVersion }) : ""]);
-            out.code = a === b ? [] : FlowAnalysis.collapsedDiff(a, b);
-            return sendResponse({ ok: true, result: out });
-          }
-          const [a, b] = await Promise.all([
-            fromVersion ? FlowAnalysis.readVersionDesigner({ flowFetch, orgId, itemId: assetId, versionId: fromVersion, headVersionId, tried: out.tried }) : null,
-            toVersion ? FlowAnalysis.readVersionDesigner({ flowFetch, orgId, itemId: assetId, versionId: toVersion, headVersionId, tried: out.tried }) : null
-          ]);
-          if ((fromVersion && !a) || (toVersion && !b)) { out.unreadable = true; return sendResponse({ ok: true, result: out }); }
-          Object.assign(out, FlowAnalysis.diffDesigners(a, b));
-          return sendResponse({ ok: true, result: out });
-        }
+        // Flow Analysis (read-only): the side panel loads flows, versions and deployments through this one proxy.
+        case "FA_HUB": return sendResponse(await faHub(message));
+        case "FA_SIGNIN": return sendResponse(await faSignIn(message));
         case "CC_SHAPE": { // read-only: how a designer item stores its content (key names, sizes, step types; no content)
           const d = await FlowDesignerTab.getDesignerData({ flowFetch: boundFlowFetch(), orgId: message.orgId, itemId: message.itemId });
           const describe = (v, depth) => {
@@ -1057,7 +1118,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const { [LAST_FLOW_ORG_KEY]: lastOrgId } = await chrome.storage.local.get(LAST_FLOW_ORG_KEY);
           const orgId = message.orgId || (designerTabState ? designerTabState.orgId : lastOrgId);
           if (!orgId || !flowToken.get()) throw new Error("Open a flow in the Flow Designer tab first: the input is read from Flow.");
-          return sendResponse({ ok: true, ...(await EventTriggers.listAutomationInputs({ flowFetch: boundFlowFetch(), orgId, automationId: message.automationId })) });
+          return sendResponse({ ok: true, ...(await EventTriggers.listAutomationInputs({ flowFetch: boundFlowFetch(), orgId, automationId: message.automationId, itemId: message.itemId })) });
         }
         case "ET_EVENT_COLUMNS": { // Event Triggers: the columns of an IFS event, with their activation state (read-only)
           const client = IfsClient.forInstance({ instanceStore, baseUrl: message.baseUrl, masterKey: await masterKey() });

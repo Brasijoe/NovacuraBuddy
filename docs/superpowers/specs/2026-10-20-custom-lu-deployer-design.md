@@ -43,8 +43,8 @@ User rule: Projection Tracker, Quick Reports and this feature share code. Extrac
 
 | Need | Source today | After |
 |---|---|---|
-| IFS instances, credentials, master password | `lib/ifs-instances.js` (Basic Data) | unchanged, reused |
-| GitHub token + data repo | `lib/github-settings.js` (Basic Data) | unchanged, reused |
+| IFS instances, credentials, master password | `lib/ifs-instances.js` (Settings) | unchanged, reused |
+| GitHub token + data repo | `lib/github-settings.js` (Settings) | unchanged, reused |
 | GitHub library (list/save per login) | `lib/qr-library.js` | generic `lib/gh-library.js` parameterised by folder prefix + file (de)serialiser; `qr-library.js` becomes a thin wrapper with prefix `quick-reports/` |
 | Permission sets list + grant | `lib/qr-deploy.js` (`listPermissionSets`, `grantProjection*`) | `lib/ifs-permissions.js`; `qr-deploy.js` imports it |
 | Permission-set picker UI | `panels/qr-deploy-form.js` | picker part moved to `panels/permission-picker.js`; QR deploy form uses it |
@@ -57,7 +57,7 @@ Quick Reports behaviour must not change; its existing tests are the guard.
 
 ### Side panel — "Custom LUs" tab (`panels/custom-lus.js`)
 
-- Instance picker (Basic Data instances).
+- Instance picker (Settings instances).
 - **Library** list: my LUs from `custom-lus/<github-login>/`, searchable. Pick → Deploy or Open in editor.
 - **Environment** list: Custom LUs on the selected instance (`GET CustomLusSet?$select=Lu,LuType,...`).
   Pick → open editor in Existing mode. Each row also has a **Module** button.
@@ -142,7 +142,7 @@ instance `ifscloud.flowington.com`) unless marked **UNCONFIRMED**. Payloads keep
 
    All EntityConfigHandling JSON calls send `Content-Type: application/json;IEEE754Compatible=true`,
    `Accept: application/json;odata.metadata=full;IEEE754Compatible=true`, `Prefer: wait=99999` (captured).
-   Auth is the Basic Data bearer token, same as Quick Reports (no XSRF token needed).
+   Auth is the Settings bearer token, same as Quick Reports (no XSRF token needed).
 3. **Approve attributes:** one `$batch` (`multipart/mixed`, one changeset) with
    `POST ApproveAttribute {Lu, LuType:"CUSTOM_LU", AttributeName}` per new attribute, plus every existing
    attribute with `Published: false` (left over from an earlier failed run), as the web client sends it.

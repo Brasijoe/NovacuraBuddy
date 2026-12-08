@@ -491,7 +491,7 @@ async function refreshQuickReports() {
   const settings = await send({ type: "QR_GET_SETTINGS" });
   if (!settings.ok) return showError(settings.error, true);
   if (!settings.hasToken) {
-    hint.textContent = "Add a GitHub token in Basic Data to see your Quick Reports.";
+    hint.textContent = "Add a GitHub token in Settings to see your Quick Reports.";
     hint.hidden = false;
     setQrReports([], null);
     return;

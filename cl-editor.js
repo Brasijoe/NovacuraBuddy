@@ -8,6 +8,8 @@ const els = {
   modeHint: document.getElementById("modeHint"),
   importRow: document.getElementById("importRow"),
   importFile: document.getElementById("importFile"),
+  loadModule: document.getElementById("loadModuleBtn"),
+  loadModuleTip: document.getElementById("loadModuleTip"),
   blocks: document.getElementById("luBlocks"),
   save: document.getElementById("saveBtn"),
   saved: document.getElementById("savedNote"),
@@ -282,11 +284,11 @@ async function save() {
   refreshProblems();
 }
 
-/** Save is offered only when the GitHub library can be reached (repo, token and login set in Basic Data). */
+/** Save is offered only when the GitHub library can be reached (repo, token and login set in Settings). */
 async function offerSave() {
   const response = await send({ type: "CL_LIBRARY", masterPassword: "" });
   if (response.ok) { els.save.textContent = saveLabel(); els.save.hidden = false; return; }
-  els.saveHint.textContent = `Saving to the library isn't possible yet: ${explainLocked(response)} (GitHub settings are in Basic Data.) Deploy still works.`;
+  els.saveHint.textContent = `Saving to the library isn't possible yet: ${explainLocked(response)} (GitHub settings are in Settings.) Deploy still works.`;
   els.saveHint.hidden = false;
 }
 
@@ -344,8 +346,42 @@ function importFile(file) {
   reader.readAsText(file);
 }
 
+/** "Load Flow Properties": the LUs of the org's FlowProperties module; the button only shows when that module exists. */
+async function initLoadModule() {
+  try {
+    const probe = await send({ type: "CL_FLOW_PROPERTIES_LOAD", probe: true });
+    if (!probe.ok || !probe.exists) return;
+  } catch { return; }
+  els.loadModule.hidden = false;
+  els.loadModuleTip.hidden = false;
+  els.loadModule.onclick = loadFromModule;
+  if (params.get("load") === "module") loadFromModule(); // opened from the side panel's Load Flow Properties button
+  async function loadFromModule() {
+    els.loadModule.disabled = true;
+    els.modeHint.textContent = "Loading the FlowProperties module from Flow…";
+    try {
+      const response = await send({ type: "CL_FLOW_PROPERTIES_LOAD", prefix: luPrefix });
+      if (!response.ok) return showError(explainLocked(response), true);
+      if (!response.lus.length) { els.modeHint.textContent = ""; return showError("The FlowProperties module has no LU with attributes.", true); }
+      blocks = response.lus.map((lu) => block(lu, { source: lu.source }));
+      if (deployForm) { // the LUs came from that module: updating it is the default, and only what changed needs deploying
+        deployForm.preferModule("FlowProperties");
+        deployForm.setOnlyChanged(true);
+      }
+      els.modeHint.textContent = `${blocks.length} LU(s) from the FlowProperties module. Names are shown without the LU prefix (it is added again on deploy). Attribute names come from the module's field names (upper case, no underscores unless Flow kept them); check them before deploying. Imported LUs are not saved to the library.`;
+      render();
+    } catch (err) {
+      showError(err.message, true);
+    } finally {
+      els.loadModule.disabled = false;
+    }
+  }
+}
+
+let deployForm = null;
+
 function start() {
-  renderClDeployForm(els.deployForm, lusToDeploy, { send, onError: (message) => showError(message, true), moduleFromPanelOnly: true, offerFlowPropertiesModule: mode === "import" });
+  deployForm = renderClDeployForm(els.deployForm, lusToDeploy, { send, onError: (message) => showError(message, true), moduleFromPanelOnly: true, offerFlowPropertiesModule: mode === "import" });
   if (mode === "new") {
     els.title.textContent = "New Custom LU";
     els.save.onclick = save;
@@ -361,6 +397,7 @@ function start() {
     els.title.textContent = "Import Flow properties";
     els.importRow.hidden = false;
     els.importFile.onchange = () => { if (els.importFile.files[0]) importFile(els.importFile.files[0]); };
+    initLoadModule();
     render();
   }
 }

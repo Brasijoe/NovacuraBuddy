@@ -8,8 +8,8 @@ Branch: `feat/quick-report-deployer` (based on `fix/global-asset-package`)
 
 Bring the **IFS Quick Report Deployer** (Electron app, branch `quick-report-deployer-impl` of
 `Brasijoe/ifs-quick-report-deployer`) into this extension as a **fourth function** next to
-Projection Tracker, Traffic Recorder and Basic Data. Same rules as the recorder merge: IFS
-instances, credentials and the master password come from Basic Data; the look follows
+Projection Tracker, Traffic Recorder and Settings. Same rules as the recorder merge: IFS
+instances, credentials and the master password come from Settings; the look follows
 `sidepanel.css`. Additionally, the extension tells the user when a newer GitHub Release exists and
 offers the download.
 
@@ -20,7 +20,7 @@ migration, WASM validator, Flow properties importer — stay there).
 Success looks like:
 
 - A "Quick Reports" side-panel tab lists *my* Quick Reports from the shared GitHub data repo,
-  searchable as I type, and can deploy one to any Basic Data instance.
+  searchable as I type, and can deploy one to any Settings instance.
 - An "Open editor" full browser tab edits name + SQL (with Beautify), saves to GitHub, deploys,
   and shows deploy history.
 - A deploy runs the same, already live-confirmed IFS REST sequence as the Electron app.
@@ -34,7 +34,7 @@ Success looks like:
 |---|---|
 | Quick Report storage | Existing private repo `Brasijoe/ifs-quick-report-deployer-data`, via GitHub REST API |
 | Per-user split | Folder per user: `quick-reports/<github-login>/`. User = login of the GitHub token (`GET /user`). Tidiness, not privacy — repo members can still see all folders on github.com |
-| Existing flat reports | One-time, user-triggered "Move unowned reports into my folder" in Basic Data |
+| Existing flat reports | One-time, user-triggered "Move unowned reports into my folder" in Settings |
 | Layout | Side-panel tab (list, search, Refresh, quick Deploy, Open editor) + full-page editor tab |
 | Deploy history / permission-set memory | Local, `chrome.storage.local`, per instance |
 | Versioning | GitHub Releases of `Brasijoe/NovacuraBuddy` (public), tag `v<manifest version>` |
@@ -67,7 +67,7 @@ the module stays free of storage.
 ### 3.2 `lib/qr-library.js`
 GitHub data-repo client. Inputs: token, repo (`owner/name`), `fetch`.
 
-- `whoAmI()` — `GET /user`, returns login. Called when the token is saved in Basic Data (together
+- `whoAmI()` — `GET /user`, returns login. Called when the token is saved in Settings (together
   with a repo-access check); the login is stored next to the encrypted token, so a changed token
   always re-resolves because it can only change through that save.
 - `list(login)` — default branch via `GET /repos/{repo}`, then one
@@ -90,8 +90,8 @@ GitHub data-repo client. Inputs: token, repo (`owner/name`), `fetch`.
 - permission-set memory: last used set ids per instance,
 - queries: by report, by instance.
 
-`instanceKey` is the canonical Basic Data key (origin without slash). Renaming an instance in
-Basic Data does not orphan history.
+`instanceKey` is the canonical Settings key (origin without slash). Renaming an instance in
+Settings does not orphan history.
 
 ### 3.4 `lib/update-check.js`
 - `compareVersions(a, b)` — numeric semver compare, tolerant of a leading `v`.
@@ -112,7 +112,7 @@ Pinned local copies of `fuse.js` (UMD build) and `sql-formatter` (standalone bui
 Tab "Quick Reports" in `sidepanel.html`, wired like the other panels. Contents: search box, report
 list (name + one-line SQL preview), Refresh, "last refreshed …", per-row Deploy and Open editor,
 "New report" (opens editor). Deploy opens an inline deploy form (instance select grouped like
-Basic Data → permission-set checklist → Deploy) using the shared component classes.
+Settings → permission-set checklist → Deploy) using the shared component classes.
 
 ### 3.7 `qr-editor.html` / `qr-editor.js`
 Full-page tab opened via `chrome.tabs.create` with `?id=<slug>` (or none for a new report).
@@ -120,7 +120,7 @@ Name field, SQL textarea (monospace), Beautify, Save, Deploy (same deploy form),
 table for this report, and a "by instance" view (all deployments on one instance). Styles:
 `sidepanel.css` tokens/components plus a small `qr-editor.css` for the wide layout only.
 
-### 3.8 Basic Data additions
+### 3.8 Settings additions
 - GitHub token field, encrypted with the master password exactly like IFS client secrets
   (`credential-crypto.js`), plus a "Check" button calling `whoAmI()`.
 - Data repo field, default `Brasijoe/ifs-quick-report-deployer-data`.
@@ -154,7 +154,7 @@ Editor Save → `save(login, report)` with loaded `sha`s → on success update c
 
 ### 4.3 Deploy
 Select instance → host permission is normally already granted when the instance was saved in
-Basic Data (`panels/basic-data.js`); if `chrome.permissions.contains` says no, request it from the
+Settings (`panels/basic-data.js`); if `chrome.permissions.contains` says no, request it from the
 Deploy click's own user gesture → token
 from `ifs-instances.js` → list permission sets (pre-check from memory) → `qr-deploy` run →
 `needsConfirmation` → ask "A Quick Report named X already exists (id N). Overwrite?" → retry with
@@ -167,9 +167,9 @@ panel reads it on open and on `chrome.storage.onChanged`.
 
 ## 5. Error handling
 
-- No GitHub token / locked master password → tab shows a one-line prompt pointing to Basic Data
+- No GitHub token / locked master password → tab shows a one-line prompt pointing to Settings
   or unlock; no request is made.
-- GitHub 401 → "GitHub token rejected — check it in Basic Data". 404 on repo → "No access to
+- GitHub 401 → "GitHub token rejected — check it in Settings". 404 on repo → "No access to
   <repo>". Rate limit (403 with `x-ratelimit-remaining: 0`) → message with reset time.
 - Save conflict → section 4.2. Never auto-overwrite.
 - Deploy → step-named error, no partial history (deployer rule kept).

@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add IFS Buddy's Traffic Recorder to the extension as a second, independent function (own side-panel tab) that shares one Basic Data instance store with the Projection Tracker.
+**Goal:** Add IFS Buddy's Traffic Recorder to the extension as a second, independent function (own side-panel tab) that shares one Settings instance store with the Projection Tracker.
 
-**Architecture:** The recorder is copied in 1:1 under `recorder/`; only the instance/credential functions inside `recorder/ifs-modules.js` are replaced by calls to the shared `lib/ifs-instances.js` store. Recording (debugger capture) moves from IFS Buddy's `background.js` into `lib/recorder-capture.js`, routed through this extension's single message router. The side panel becomes a three-tab shell (Tracker / Recorder / Basic Data) built from classic-script panel files that share globals, matching the existing `sidepanel.js` idiom.
+**Architecture:** The recorder is copied in 1:1 under `recorder/`; only the instance/credential functions inside `recorder/ifs-modules.js` are replaced by calls to the shared `lib/ifs-instances.js` store. Recording (debugger capture) moves from IFS Buddy's `background.js` into `lib/recorder-capture.js`, routed through this extension's single message router. The side panel becomes a three-tab shell (Tracker / Recorder / Settings) built from classic-script panel files that share globals, matching the existing `sidepanel.js` idiom.
 
 **Tech Stack:** Chrome MV3 extension, plain JS (classic scripts, `(function (global) { ... })(...)` UMD-style libs), `node --test` for unit tests. No bundler, no dependencies.
 
@@ -27,7 +27,7 @@
 ## Review Focus
 
 - **Instance saved by the Tracker before this change (key `https://host/` with slash)** — must still be found by both functions after the one-time migration, and the Tracker's tracked list for it must still show. Pinned in Task 1 (migration test).
-- **Recorder's "credentials missing" dialog saving an instance** — must land in Basic Data under the canonical key with a hostname name, not as a second, nameless duplicate. Pinned in Task 3 (seam test).
+- **Recorder's "credentials missing" dialog saving an instance** — must land in Settings under the canonical key with a hostname name, not as a second, nameless duplicate. Pinned in Task 3 (seam test).
 - **Recorder message types reaching the router** — the old router answered every unknown type with an error; if both answer, the recorder gets a random response. Pinned in Task 4 (`isRecorderMessage` test + router order).
 - **Start recording with no attachable tab** (only `chrome://` tabs open) — must report it, not show "Recording…" capturing nothing. Pinned in Task 4.
 - **Recorded traffic to an IFS host with no instance** — must raise the unknown-instance notice. Pinned in Task 4 (`unmatchedHostsInCalls` test).
@@ -45,7 +45,7 @@
 | `manifest.json` | modify | Permissions `debugger`, `alarms`, `unlimitedStorage`, `tabs` |
 | `recorder/*` | create (copy) | IFS Buddy recorder, verbatim except seam + script paths |
 | `panels/common.js` | create | Shared panel helpers moved out of `sidepanel.js` (send, banners, runAction, instance state) |
-| `panels/basic-data.js` | create | Basic Data tab (instances, add form, unlock) |
+| `panels/basic-data.js` | create | Settings tab (instances, add form, unlock) |
 | `panels/tracker.js` | create | Projection Tracker tab (moved from `sidepanel.js`, card rows) |
 | `panels/recorder.js` | create | Traffic Recorder tab (ported from `$BUDDY/popup.js`) |
 | `sidepanel.js` | rewrite | Tab shell, shared header, unknown-instance notice, polling |
@@ -293,7 +293,7 @@ git commit -m "feat: copy IFS Buddy's Traffic Recorder in verbatim (shared crypt
 
 ---
 
-### Task 3: The seam — recorder instance/credential access through Basic Data
+### Task 3: The seam — recorder instance/credential access through Settings
 
 **Files:**
 - Modify: `recorder/ifs-modules.js` (lines ~290–363 and ~485–526 in the copied file: `cachedMasterKey` … `getDecryptedSecret`, `ifsTokenCache` … `clearIfsAuthToken`)
@@ -306,7 +306,7 @@ git commit -m "feat: copy IFS Buddy's Traffic Recorder in verbatim (shared crypt
 - [ ] **Step 1: Write the failing test** — append to `recorder/ifs-modules.test.js`:
 
 ```js
-test("the recorder's instance functions read and write the shared Basic Data store", async () => {
+test("the recorder's instance functions read and write the shared Settings store", async () => {
   const local = {}, session = {};
   const area = (backing) => ({
     async get(keys) { const out = {}; for (const k of [].concat(keys)) if (k in backing) out[k] = backing[k]; return out; },
@@ -340,9 +340,9 @@ Expected: FAIL — `mod.ensureMasterKey is not a function`.
 Replace the block from `let cachedMasterKey = null;` through the end of `getDecryptedSecret(...)` with:
 
 ```js
-  /* --- Basic Data seam (NovacuraBuddy) ---
+  /* --- Settings seam (NovacuraBuddy) ---
    * IFS instances, credentials and the master password come from the extension's shared
-   * Basic Data store (lib/ifs-instances.js), which the Projection Tracker uses too. Same storage
+   * Settings store (lib/ifs-instances.js), which the Projection Tracker uses too. Same storage
    * keys as before; the store adds canonical instance keys, names, trimming and the connection
    * check. The prompts below (promptMasterPassword / promptIfsCredentials) stay the recorder's own
    * UI and hand their results to the store. Created lazily: chrome.* doesn't exist at require time
@@ -393,7 +393,7 @@ Expected: all pass.
 
 ```bash
 git add recorder/ifs-modules.js recorder/ifs-modules.test.js
-git commit -m "feat: recorder reads IFS instances and credentials from Basic Data"
+git commit -m "feat: recorder reads IFS instances and credentials from Settings"
 ```
 
 ---
@@ -512,7 +512,7 @@ Then add the recorder message handling (cases copied from `$BUDDY/background.js`
         (async () => {
           // verbatim body of $BUDDY's STOP_RECORDING case up to and including
           // `const session = await finalizeSession();` and the storage.session reset
-          // NovacuraBuddy: hosts in this session without a Basic Data instance
+          // NovacuraBuddy: hosts in this session without a Settings instance
           const instances = await global.__recorderInstanceStore.listInstances();
           const unmatchedHosts = unmatchedHostsInCalls(session.calls, instances);
           sendResponse({ ok: true, session, unmatchedHosts });
@@ -593,7 +593,7 @@ git commit -m "feat: recorder capture in the background — debugger recording, 
 
 ---
 
-### Task 5: Side panel becomes a three-tab shell (Tracker + Basic Data split out, no behaviour change)
+### Task 5: Side panel becomes a three-tab shell (Tracker + Settings split out, no behaviour change)
 
 **Files:**
 - Create: `panels/common.js`, `panels/basic-data.js`, `panels/tracker.js`
@@ -657,7 +657,7 @@ Header keeps the banners, the instance label, and the lock chip; the tracking to
     <nav class="tabs" role="tablist">
       <button id="tab-tracker" class="tab" role="tab">Projection Tracker</button>
       <button id="tab-recorder" class="tab" role="tab">Traffic Recorder</button>
-      <button id="tab-basic-data" class="tab" role="tab">Basic Data</button>
+      <button id="tab-basic-data" class="tab" role="tab">Settings</button>
     </nav>
 
     <section id="panel-tracker" role="tabpanel" hidden> <!-- tracking toggle, search row, unmatchedHosts, main list (moved as-is) --> </section>
@@ -686,13 +686,13 @@ The comments mark where the existing markup is moved, element for element (ids u
 
 - [ ] **Step 6: Verify**
 
-Run: `node --check panels/common.js && node --check panels/tracker.js && node --check panels/basic-data.js && node --check sidepanel.js` and `node --test lib/*.test.js recorder/*.test.js manifest.test.js`. Manual: reload the extension; Tracker tab behaves exactly as before (search, Create, Activate, lock chip); Basic Data tab lists instances, Test works, Add runs the connection check; tab choice survives reopening the panel.
+Run: `node --check panels/common.js && node --check panels/tracker.js && node --check panels/basic-data.js && node --check sidepanel.js` and `node --test lib/*.test.js recorder/*.test.js manifest.test.js`. Manual: reload the extension; Tracker tab behaves exactly as before (search, Create, Activate, lock chip); Settings tab lists instances, Test works, Add runs the connection check; tab choice survives reopening the panel.
 
 - [ ] **Step 7: Commit**
 
 ```bash
 git add panels sidepanel.js sidepanel.html sidepanel.css
-git commit -m "refactor: side panel as a tab shell — Tracker and Basic Data split into panel files"
+git commit -m "refactor: side panel as a tab shell — Tracker and Settings split into panel files"
 ```
 
 ---
@@ -955,7 +955,7 @@ Call `refreshUnmatchedHosts()` at startup and in the 5 s interval; after Stop in
 @media (prefers-color-scheme: dark) { .banner-warning { background: rgba(253, 110, 21, 0.12); color: #ffc89e; } }
 ```
 
-- [ ] **Step 5: Verify** — full test run; manual: record a session against a host not in Basic Data → notice appears after Stop → Save now opens Basic Data with URL and name filled → saving (connection check) removes the notice; Dismiss hides it for the session; Tracker traffic to an unknown host raises the same notice.
+- [ ] **Step 5: Verify** — full test run; manual: record a session against a host not in Settings → notice appears after Stop → Save now opens Settings with URL and name filled → saving (connection check) removes the notice; Dismiss hides it for the session; Tracker traffic to an unknown host raises the same notice.
 
 - [ ] **Step 6: Commit**
 
@@ -975,9 +975,9 @@ git commit -m "feat: unknown IFS instance notice for Tracker and Recorder with S
 
 - [ ] **Step 2: Live checklist (user runs, report results)**
   1. Reload extension, reopen side panel; three tabs, consistent look; last tab remembered.
-  2. Basic Data: the pre-existing instance shows once (migrated, no slash duplicate); Test → OK.
+  2. Settings: the pre-existing instance shows once (migrated, no slash duplicate); Test → OK.
   3. Tracker: Create/Activate on a Designer flow works as before; cards render.
-  4. Recorder: record on the real IFS instance → session card → opens Explorer → generate a Flow component from it **without** being asked for IFS credentials (Basic Data instance used); master password asked at most once (shared unlock).
+  4. Recorder: record on the real IFS instance → session card → opens Explorer → generate a Flow component from it **without** being asked for IFS credentials (Settings instance used); master password asked at most once (shared unlock).
   5. Unknown host notice → Save now → saved.
 
 - [ ] **Step 3: Mark spec implemented** — change `Status: draft for review` to `Status: implemented (2026-10-16), live-verified items: <list from Step 2>`.
