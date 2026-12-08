@@ -8,7 +8,7 @@
  *  - Export: the flow with everything it uses as a zip of JSON and FlowScript files (flow-export.js).
  *  - Steps in the results open in the Designer (background.js FA_GOTO_STEP).
  *
- * Everything is read-only. All Flow calls go through the background page (FA_HUB), which only lets read calls pass
+ * Everything is read-only, except activating an entity in IFS (one confirmed click per entity, entities part at the bottom). All Flow calls go through the background page (FA_HUB), which only lets read calls pass
  * (lib/flow-analysis/hub.js). The open flow and its organisation follow the Designer tab (FLOW_CONTEXT). */
 (function () {
   "use strict";
@@ -204,6 +204,65 @@
     P.initTreeFilters(r);
   }
 
+  /* The entities part at the bottom of the results: the list is there without an IFS instance; choosing one reads each entity's
+     Active state (EC_STATUS, read-only) and offers Activate for the ones that are off (EC_SET, one entity per click, confirmed). */
+  window.faWireEntities = wireEntities; // also used by the test harness
+  function wireEntities(out) {
+    const sec = out.querySelector("#fa-entities");
+    if (!sec) return;
+    const names = [...sec.querySelectorAll(".ent-row")].map((r) => r.dataset.ent);
+    const hint = sec.querySelector(".ent-hint"), check = sec.querySelector("[data-ent-check]");
+    const say = (t) => { hint.textContent = t || ""; hint.hidden = !t; };
+    const select = document.createElement("select");
+    select.append(new Option("Choose an IFS instance…", ""));
+    sec.querySelector(".ent-pick").append(select);
+    send({ type: "LIST_INSTANCES" }).then((r) => {
+      if (!r.ok) return say(r.error);
+      if (!r.instances.length) return say("No IFS instances yet — add one in Settings to check and activate entities.");
+      for (const i of r.instances.slice().sort((x, y) => x.name.localeCompare(y.name))) select.append(new Option(i.name, i.baseUrl));
+    });
+    const states = new Map();
+    const paint = () => {
+      const offOnly = sec.querySelector("[data-ent-off]").checked;
+      for (const row of sec.querySelectorAll(".ent-row")) {
+        const state = states.get(row.dataset.ent), el = row.querySelector(".ent-state"), btn = row.querySelector("[data-ent-activate]");
+        el.textContent = state ? ({ enabled: "activated", disabled: "not activated", missing: "not found in IFS" })[state] : "not checked";
+        el.className = `ent-state ${state === "disabled" ? "ent-off" : state === "enabled" ? "ent-on" : "muted"}`;
+        btn.hidden = state !== "disabled";
+        row.hidden = offOnly && state !== "disabled";
+      }
+    };
+    select.addEventListener("change", () => { check.disabled = !select.value; states.clear(); paint(); say(""); });
+    sec.querySelector("[data-ent-off]").addEventListener("change", paint);
+    check.addEventListener("click", async () => {
+      check.disabled = true; say("Checking in IFS…");
+      try {
+        const r = await send({ type: "EC_STATUS", baseUrl: select.value, names });
+        if (!r.ok) throw new Error(r.error);
+        for (const n of names) states.set(n, window.EntityCheck.stateOf(r.meta[n.toLowerCase()] || null));
+        const off = [...states.values()].filter((v) => v === "disabled").length;
+        say(`${off} of ${names.length} entities are not activated.`);
+        paint();
+      } catch (e) { say(e.message); } finally { check.disabled = !select.value; }
+    });
+    sec.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-ent-activate]");
+      if (!btn) return;
+      const name = btn.closest(".ent-row").dataset.ent;
+      if (btn.dataset.sure !== "1") { // second click confirms
+        btn.dataset.sure = "1"; btn.textContent = `Activate ${name} in IFS?`;
+        setTimeout(() => { if (btn.isConnected) { btn.dataset.sure = ""; btn.textContent = "Activate"; } }, 5000);
+        return;
+      }
+      btn.disabled = true; btn.textContent = "Working…";
+      const r = await send({ type: "EC_SET", baseUrl: select.value, projection: name, active: true, roles: [] });
+      btn.disabled = false; btn.dataset.sure = ""; btn.textContent = "Activate";
+      if (r.ok) { states.set(name, window.EntityCheck.stateOf(r.row)); say(`${name} is now ${states.get(name) === "enabled" ? "activated" : "still " + states.get(name)}.`); }
+      else say(`${name}: ${r.error}`);
+      paint();
+    });
+  }
+
   /** Analyse the loaded tree (again when the _SYS option changes) and show it. */
   function renderAnalysis() {
     if (!st.root) return;
@@ -214,6 +273,7 @@
     const out = show(`<p class="results-for">${backToOrg}Results for <b>${E(st.resultName)}</b> · ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>` + P.renderPanel(st.tree, res, st.mode));
     if (st.mode === "item" && st.tree.children[0] && st.tree.children[0].def) out.querySelector("#view-index").insertAdjacentHTML("beforeend", exportCard(st.tree.children[0].def));
     P.initPanel(out);
+    wireEntities(out);
   }
 
   // ---------------- export a flow with its assets as a zip of JSON files ----------------
