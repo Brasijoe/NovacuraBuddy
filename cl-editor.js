@@ -364,6 +364,7 @@ async function initLoadModule() {
       if (!response.ok) return showError(explainLocked(response), true);
       if (!response.lus.length) { els.modeHint.textContent = ""; return showError("The FlowProperties module has no LU with attributes.", true); }
       blocks = response.lus.map((lu) => block(lu, { source: lu.source }));
+      if (deployForm) deployForm.preferModule("FlowProperties"); // the LUs came from that module, so updating it is the default
       els.modeHint.textContent = `${blocks.length} LU(s) from the FlowProperties module. Names are shown without the LU prefix (it is added again on deploy). Attribute names come from the module's field names (upper case, no underscores unless Flow kept them); check them before deploying. Imported LUs are not saved to the library.`;
       render();
     } catch (err) {
@@ -374,8 +375,10 @@ async function initLoadModule() {
   }
 }
 
+let deployForm = null;
+
 function start() {
-  renderClDeployForm(els.deployForm, lusToDeploy, { send, onError: (message) => showError(message, true), moduleFromPanelOnly: true, offerFlowPropertiesModule: mode === "import" });
+  deployForm = renderClDeployForm(els.deployForm, lusToDeploy, { send, onError: (message) => showError(message, true), moduleFromPanelOnly: true, offerFlowPropertiesModule: mode === "import" });
   if (mode === "new") {
     els.title.textContent = "New Custom LU";
     els.save.onclick = save;
