@@ -575,7 +575,7 @@
     const children = await Promise.all(pkgs.map(async (p) => ({ name: p.name, type: "package", def: null, source: null, id: p.id, children: await loader.packageTree(p.id, p.name).then((t) => t.children) })));
     return { root: { name: await orgName(c.org), type: "root", def: null, source: null, children }, scope: `${await orgName(c.org)} (organisation)` };
   }
-  const designerUrl = (org) => (a) => (a.id && (a.type === "application" || a.type === "component" || a.type === "module")
+  const designerUrl = (org) => (a) => (a.id && (a.type === "application" || a.type === "automation" || a.type === "workflow" || a.type === "component" || a.type === "module")
     ? `https://build.novacura.com/admin/design/designer/organizations/${encodeURIComponent(org)}/items/${encodeURIComponent(a.id)}` : null);
   /** The results for q from the loaded flows (searchCache). */
   function showSearch(q, org) {
@@ -747,7 +747,7 @@
      its rows, including the rows of the components it uses. Run as "-" is a script step (no run-as user). */
   const runAsText = (v) => (v === "-" ? "(script step)" : v === "cloud" ? "(IFS Cloud)" : v);
   function xlsxSheets() {
-    const apps = st.tree.children.filter((c) => c.type === "application" || c.type === "page" || c.type === "component");
+    const apps = st.tree.children.filter((c) => ["application", "automation", "workflow", "page", "component"].includes(c.type));
     const used = new Set(), sheetName = (name) => { // Excel: at most 31 characters, no []:*?/\, unique, not "Overview"
       const base = String(name).replace(/[\[\]:*?\/\\]+/g, "_").replace(/^'+|'+$/g, "").trim().slice(0, 31) || "Application";
       let n = base, i = 2;
