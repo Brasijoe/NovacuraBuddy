@@ -56,7 +56,8 @@ let currentInstances = [];
 
 function updateCurrentInstanceLabel() {
   const instance = currentInstances.find((i) => i.baseUrl === currentBaseUrl);
-  document.getElementById("currentInstanceName").textContent = instance ? instance.name : "No instance selected";
+  document.getElementById("currentInstanceName").textContent = instance ? instance.name : "";
+  document.getElementById("currentInstanceLabel").hidden = !instance; // nothing to show until an IFS instance is chosen
 }
 
 // The unlock field is the normal way in; the Add-instance form's field still works as before.
