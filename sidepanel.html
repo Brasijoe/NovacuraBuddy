@@ -198,10 +198,11 @@
       <div class="list-toolbar">
         <button id="clNewBtn" class="btn-primary">New LU</button>
         <button id="clImportBtn">Import Properties</button>
-        <button id="clLoadFlowPropsBtn" hidden>Load Flow Properties</button>
+        <button id="clLoadFlowPropsBtn" disabled>Load Flow Properties</button>
         <button id="clRefreshBtn">Refresh</button>
       </div>
-      <div class="section-head"><h2>My library</h2><span class="info-tip" data-tip="LU designs saved in your own folder of the GitHub repo. Deploy creates the LU and any new attributes on an IFS instance, approves and publishes them and grants the permission sets you tick. Import Properties turns Flow table properties from a file into LUs to deploy, without saving them here. Load Flow Properties (shown when your Flow organisation has a FlowProperties module) loads the LUs of that module the same way."></span></div>
+      <p id="clLoadFlowPropsHint" class="lu-note" hidden></p>
+      <div class="section-head"><h2>My library</h2><span class="info-tip" data-tip="LU designs saved in your own folder of the GitHub repo. Deploy creates the LU and any new attributes on an IFS instance, approves and publishes them and grants the permission sets you tick. Import Properties turns Flow table properties from a file into LUs to deploy, without saving them here. Load Flow Properties (enabled when your Flow organisation has a FlowProperties module and a Flow Designer tab is open and signed in) loads the LUs of that module the same way."></span></div>
       <input id="clLibrarySearch" type="search" placeholder="Filter my LUs…" />
       <div id="clLibraryHint" class="empty-state" hidden></div>
       <ul id="clLibraryList" class="qr-list"></ul>
