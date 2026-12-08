@@ -156,15 +156,23 @@ async function fillClInstances() {
   if (instances.some((i) => i.baseUrl === previous)) select.value = previous;
 }
 
-/** Shows "Load Flow Properties" only when the Flow organisation has a FlowProperties module. */
+/** "Load Flow Properties" is always visible; it is enabled when the Flow organisation has a FlowProperties module,
+ *  otherwise a line below the buttons says why not (no Flow Designer tab / not signed in / no module). */
 async function refreshClLoadFlowProps() {
   const button = document.getElementById("clLoadFlowPropsBtn");
+  const hint = document.getElementById("clLoadFlowPropsHint");
+  let reason = "";
   try {
     const probe = await send({ type: "CL_FLOW_PROPERTIES_LOAD", probe: true });
-    button.hidden = !(probe && probe.ok && probe.exists);
-  } catch {
-    button.hidden = true;
+    if (!probe || !probe.ok) reason = `Load Flow Properties needs Flow: open a Flow Designer tab and sign in, then press Refresh. (${(probe && probe.error) || "no answer"})`;
+    else if (!probe.exists) reason = "Load Flow Properties is off: no FlowProperties module exists in your Flow organisation yet.";
+  } catch (err) {
+    reason = `Load Flow Properties needs Flow: open a Flow Designer tab and sign in, then press Refresh. (${err && err.message ? err.message : err})`;
   }
+  button.disabled = !!reason;
+  button.title = reason;
+  hint.textContent = reason;
+  hint.hidden = !reason;
 }
 
 function refreshCustomLus() {
