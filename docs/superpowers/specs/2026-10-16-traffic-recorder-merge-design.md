@@ -14,12 +14,12 @@ master password. Nothing else is shared or merged.
 
 Success looks like:
 
-- The side panel has three tabs — **Projection Tracker**, **Traffic Recorder**, **Basic Data** —
+- The side panel has three tabs — **Projection Tracker**, **Traffic Recorder**, **Settings** —
   with one consistent look.
 - The recorder behaves exactly as it does in IFS Buddy: start/stop, recorded sessions with open /
   rename / delete, and the Traffic Explorer opened from a session with all its functionality
   unchanged. The only difference is where it reads IFS instances and credentials from.
-- An IFS instance is defined once, in Basic Data, and both functions use it.
+- An IFS instance is defined once, in Settings, and both functions use it.
 - Traffic to an IFS host that has no instance yet raises a notice with a way to save it right there.
 
 ## 2. Decisions (agreed 2026-10-16)
@@ -51,7 +51,7 @@ last active tab is remembered (`chrome.storage.local`, per-viewer convenience).
   `Recording… N calls`), and the "Recorded Sessions" cards with open, inline rename, and delete
   (confirm), as in IFS Buddy's popup. Clicking a card opens `recorder/viewer.html?s=<id>` in a new
   browser tab. Restyled with this extension's design tokens; behaviour unchanged.
-- **Basic Data** — the instance management currently inside the Tracker tab: instance list with
+- **Settings** — the instance management currently inside the Tracker tab: instance list with
   Test and Delete, the add form (connection check before save), and the Unlock row.
 
 **Files**
@@ -89,7 +89,7 @@ encryptedSecret }`), so the recorder's copied code reads the same data.
   migrated to the canonical key once, on first read. The Tracker's own per-instance keys (tracked
   projections in session storage) use the same canonical form.
 - **Name:** an instance always has a name. One saved from the recorder's credentials dialog (which
-  has no name field) gets the hostname as its name; it can be renamed in Basic Data.
+  has no name field) gets the hostname as its name; it can be renamed in Settings.
 - **One write path:** saving always goes through the store's save, which trims values, runs the
   connection check, and drops a cached IFS token for that instance. The master password, unlock
   state, and session key are the store's; unlocking in the side panel also unlocks the Traffic
@@ -102,7 +102,7 @@ encryptedSecret }`), so the recorder's copied code reads the same data.
 to the shared store (loaded into `viewer.html` via `lib/credential-crypto.js` +
 `lib/ifs-instances.js`). What stays the recorder's own: its master-password modal and its
 `promptIfsCredentials` dialog (they are UI, not data) — they now hand their result to the shared
-store, so "save it then and there" from inside the Explorer keeps working and lands in Basic Data.
+store, so "save it then and there" from inside the Explorer keeps working and lands in Settings.
 `ensureIfsAccess`'s flow (check token, re-prompt on failure, save) is unchanged in behaviour.
 Everything else in `recorder/` is unchanged.
 
@@ -121,10 +121,10 @@ Tracker keeps its own sniffed token.
 
 ## 6. Unknown IFS instance
 
-When IFS traffic hits a host with no instance in Basic Data — seen by the Tracker's `webRequest`
+When IFS traffic hits a host with no instance in Settings — seen by the Tracker's `webRequest`
 listener (today's unmatched-host list) or by the recorder's captured calls (checked when a session
 is finalized) — the shared header shows a notice: "IFS instance `<host>` isn't set up yet" with
-**Save now**. Save now switches to Basic Data with the add form pre-filled (base URL = canonical
+**Save now**. Save now switches to Settings with the add form pre-filled (base URL = canonical
 origin, name = hostname); saving there runs the normal connection check. Dismissing hides the
 notice for that host for the browser session.
 
@@ -146,7 +146,7 @@ notice for that host for the browser session.
   storage); recorder-capture message routing (`START`/`STOP`/`GET_STATUS`), session finalize; the
   unknown-host notice logic (Tracker and recorder sources).
 - Manual live checks: record a session on the real IFS instance, open it in the Explorer, generate
-  a Flow component from it using the Basic Data instance without re-entering credentials; Tracker
+  a Flow component from it using the Settings instance without re-entering credentials; Tracker
   Create/Activate still work; an unknown host raises the notice and Save now stores it.
 
 ## 9. Out of scope

@@ -87,7 +87,7 @@ async function fdOnShow() {
   select.innerHTML = "";
   if (!response.ok) return fdHint(response.error);
   const instances = response.instances.slice().sort((a, b) => a.name.localeCompare(b.name));
-  if (!instances.length) { select.hidden = true; return fdHint("No IFS installations yet — add one in Basic Data."); }
+  if (!instances.length) { select.hidden = true; return fdHint("No IFS installations yet — add one in Settings."); }
   select.hidden = false;
   fdHint("");
   select.append(new Option("Choose an installation…", ""));

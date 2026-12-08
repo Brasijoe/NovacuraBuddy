@@ -228,7 +228,7 @@ document.getElementById("githubMoveBtn").addEventListener("click", async (e) => 
   if (typeof qrLoadedOnce !== "undefined") qrLoadedOnce = false;
 });
 
-// Backup & restore of Basic Data and small settings. Secrets are exported exactly as stored
+// Backup & restore of Settings and small settings. Secrets are exported exactly as stored
 // (encrypted with the master password), so the same password unlocks them after a restore.
 document.getElementById("backupExportBtn").addEventListener("click", async () => {
   const stored = await chrome.storage.local.get(SettingsBackup.BACKUP_KEYS);

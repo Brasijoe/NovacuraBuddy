@@ -93,7 +93,7 @@ async function etLoadInstances() {
   select.innerHTML = "";
   if (!response.ok) return etHint(response.error);
   const instances = response.instances.slice().sort((a, b) => a.name.localeCompare(b.name));
-  select.append(new Option(instances.length ? "Choose an installation…" : "No IFS installations yet — add one in Basic Data.", ""));
+  select.append(new Option(instances.length ? "Choose an installation…" : "No IFS installations yet — add one in Settings.", ""));
   for (const i of instances) select.append(new Option(i.name, i.baseUrl));
   // The instance of the projection tab open elsewhere (Projection Tracker) is the default.
   if (instances.some((i) => i.baseUrl === previous)) select.value = previous;

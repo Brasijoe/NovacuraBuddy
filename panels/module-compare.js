@@ -99,7 +99,7 @@ async function mcLoadInstances() {
   if (!instances.ok) return mcHint(instances.error);
   if (!instances.instances.length) {
     instSelect.append(new Option("No IFS instances yet", ""));
-    return mcHint("No IFS instances yet — add one in Basic Data.");
+    return mcHint("No IFS instances yet — add one in Settings.");
   }
   instSelect.append(new Option("Choose an IFS instance…", ""));
   const list = instances.instances.slice().sort((a, b) => a.name.localeCompare(b.name));

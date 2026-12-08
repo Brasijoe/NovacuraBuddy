@@ -35,14 +35,14 @@ The side panel groups its tabs into three menus. Hover the ⓘ icons in the pane
 - **Compare Permission Sets** (WIP, untested) – compares the projection and action grants of permission sets between two IFS instances (A and B). Tick any number of sets, see what differs, then create sets missing on the other instance, merge both ways, or pick a reference (template) instance and copy or sync to the other one. A preview lists every change; writing needs a second click. Creating sets and removing grants are not yet confirmed live; action grants are compared only.
 - **Documentation** – document the flow open in the Designer tab for people and LLMs: steps with a Mermaid diagram, every asset it uses (recursively, with module source), which flows use it and, optionally, which IFS events and workflows call it. The LLM file opens with a task: write an eight-chapter flow documentation (name, type, business purpose, systems, trigger, process with BPM and SIPOC, participants, dependencies), so you only tell the LLM to follow the file. It also has custom IFS objects, contributors, a dependency map to visualise and (optionally) the Novacura design system.  Two selectors (Low / Standard / High) set the documentation detail level and the BPM model level; at High the BPM maps dependencies in depth (sub-flow steps, module functions, and with an IFS installation the entities and fields of each projection). Download the file and attach it to an LLM chat.
 
-**Basic Data** – your IFS instances, credentials and the GitHub repository used for Quick Reports and Custom LUs.
+**Settings** – your IFS instances, credentials and the GitHub repository used for Quick Reports and Custom LUs.
 
 ## Install
 
 1. Download `NovacuraBuddy-vX.Y.Z.zip` from the latest [GitHub Release](https://github.com/Brasijoe/NovacuraBuddy/releases/latest) and unzip it into a folder you keep (for example `C:\dev\NovacuraBuddy`). Alternatively clone this repository.
 2. Open `chrome://extensions`, turn on **Developer mode** and click **Load unpacked**.
 3. Select the folder that contains `manifest.json`.
-4. Pin the extension and click its icon to open the side panel, then add your IFS instances under **Basic Data**.
+4. Pin the extension and click its icon to open the side panel, then add your IFS instances under **Settings**.
 
 ## Updating
 
@@ -52,7 +52,7 @@ over the **same folder** (replace the files, don't pick a new folder) and click 
 extension folder. If you installed from a git clone, `git pull` and reload instead.
 
 The settings are lost only if you remove the extension or load it from a different folder (an unpacked
-extension's ID comes from its folder path). Before doing either, use **Basic Data → Backup & restore → Export
+extension's ID comes from its folder path). Before doing either, use **Settings → Backup & restore → Export
 settings** and restore the file afterwards. Secrets in the file stay encrypted with your master password.
 
 The master password can't be recovered. If you forgot it, use **Forgot password?** next to the Unlock field: it clears

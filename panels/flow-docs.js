@@ -23,7 +23,7 @@ async function fdocOnShow() {
 document.getElementById("fdocIfs").addEventListener("change", (e) => {
   const select = document.getElementById("fdocInstance");
   select.hidden = !e.target.checked || !select.options.length;
-  if (e.target.checked && !select.options.length) fdocHint("No IFS installations yet — add one in Basic Data.");
+  if (e.target.checked && !select.options.length) fdocHint("No IFS installations yet — add one in Settings.");
 });
 
 // High BPM level maps IFS dependencies in depth, which needs an IFS installation.

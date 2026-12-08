@@ -1,6 +1,6 @@
 /* ============================================================
    API Module Service — the background worker's part of the API
-   Modules tab: fetching a spec (with the Basic Data instance's
+   Modules tab: fetching a spec (with the Settings instance's
    IFS token when the spec is served by a saved IFS instance) and
    saving the generated code as a module asset in the open flow's
    package (the same FlowModules path as "Create module").
@@ -10,7 +10,7 @@
   const FlowModules = typeof require === "function" ? require("../lib/flow-modules.js") : global.FlowModules;
   const ModuleMerge = typeof require === "function" ? require("../lib/module-merge.js") : global.ModuleMerge;
 
-  /** GETs `url` and returns its text. A URL on a Basic Data IFS instance is fetched with that
+  /** GETs `url` and returns its text. A URL on a Settings IFS instance is fetched with that
    *  instance's IFS token (never a separate login); any other URL goes out with the browser's own
    *  cookies, so docs behind the user's SSO still load. The host permission for a non-IFS origin
    *  must already be granted (the panel asks from the click). */

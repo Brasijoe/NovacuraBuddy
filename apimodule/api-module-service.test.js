@@ -13,7 +13,7 @@ function fakeStore() {
 
 const okText = (text, extra = {}) => ({ ok: true, status: 200, text: async () => text, headers: { get: () => "application/json" }, ...extra });
 
-test("a spec on a Basic Data IFS instance is fetched with that instance's token", async () => {
+test("a spec on a Settings IFS instance is fetched with that instance's token", async () => {
   const store = fakeStore();
   let seen;
   const result = await fetchSpec({

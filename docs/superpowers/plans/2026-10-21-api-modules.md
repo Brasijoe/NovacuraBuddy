@@ -2,7 +2,7 @@
 
 **Goal:** A fifth side-panel tab that loads an OpenAPI 3.x / Swagger 2.0 description, lets the user pick operations, generates a Flowscript module shaped like Connect's OData modules (list GETs as Queryables) and creates/commits it in the open Flow package.
 
-**Architecture:** Pure logic in new UMD-style modules under `apimodule/` (testable with `node --test`, loaded by `<script>` in the side panel). The panel loads and parses the spec and generates the code. The background worker only does what needs credentials: fetching a spec from a Basic Data IFS instance (with that instance's token) and creating/committing/activating the module through the open Designer tab, the same `captureDesignerTab` → `resolvePackageIdFor` → `FlowModules` path as "Create module".
+**Architecture:** Pure logic in new UMD-style modules under `apimodule/` (testable with `node --test`, loaded by `<script>` in the side panel). The panel loads and parses the spec and generates the code. The background worker only does what needs credentials: fetching a spec from a Settings IFS instance (with that instance's token) and creating/committing/activating the module through the open Designer tab, the same `captureDesignerTab` → `resolvePackageIdFor` → `FlowModules` path as "Create module".
 
 **Tech Stack:** Chrome MV3, plain JS (no build step), `node:test`, vendored `js-yaml` 4.1.0 (UMD).
 
@@ -14,7 +14,7 @@
 
 - Plain JS only, no bundler, no new npm dependencies; every module uses the existing `(function (global) { ... })(typeof window !== "undefined" ? window : globalThis);` wrapper.
 - Third-party code only from `lib/vendor/`, pinned and recorded in `lib/vendor/VENDOR.md`.
-- IFS connections (a spec served by an IFS instance) use Basic Data instances and their stored credentials, never a separate login.
+- IFS connections (a spec served by an IFS instance) use Settings instances and their stored credentials, never a separate login.
 - Flow login, org and package come from the open Designer tab (as everywhere else); no Designer tab → button disabled with the shared `designerBlockReason` hint.
 - Existing files only get additive edits (tab button/section/scripts, `TABS`, `importScripts`, two message cases, test glob). Firefox build untouched.
 - All existing tests keep passing.
@@ -55,7 +55,7 @@
 
 ### Task 7: Background + side-panel tab
 **Files:** `panels/api-modules.js` (new), `sidepanel.html`, `sidepanel.js`, `sidepanel.css` (only if needed), `background.js`, `package.json`
-- Messages: `API_FETCH_SPEC { url, masterPassword }` (uses the matching Basic Data instance's token when the URL is on one; otherwise a plain fetch after the panel obtained the host permission from the click), `API_CREATE_MODULE { moduleName, code }` (find-or-create + commit + activate + Designer refresh), module existence via the existing `GET_MODULE_STATUSES`.
+- Messages: `API_FETCH_SPEC { url, masterPassword }` (uses the matching Settings instance's token when the URL is on one; otherwise a plain fetch after the panel obtained the host permission from the click), `API_CREATE_MODULE { moduleName, code }` (find-or-create + commit + activate + Designer refresh), module existence via the existing `GET_MODULE_STATUSES`.
 - Tab: source picker (current tab / URL / file / paste), summary, module name, select-all + per-tag + per-operation checkboxes (all ticked), warnings, Preview, Create/Update module.
 
 ### Task 8: PR
