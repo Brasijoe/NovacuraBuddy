@@ -6,10 +6,11 @@
  *  - Versions: the open flow against every environment's deployed version, any older committed version or the unsaved
  *    changes, down to the changed steps and fields inside every changed asset (diff.js).
  *  - Export: the flow with everything it uses as a zip of JSON and FlowScript files (flow-export.js).
- *  - Steps in the results open in the Designer (background.js FA_GOTO_STEP).
+ *  - Steps in the results open in the Designer, and other flows in a new tab that takes the results along (as in the extension).
  *
  * Everything is read-only, except activating an entity in IFS (one confirmed click per entity, entities part at the bottom). All Flow calls go through the background page (FA_HUB), which only lets read calls pass
- * (lib/flow-analysis/hub.js). The open flow and its organisation follow the Designer tab (FLOW_CONTEXT). */
+ * (lib/flow-analysis/hub.js). Like the extension, the tab follows the active Hub tab (FLOW_CONTEXT, lib/flow-analysis/hub-context.js):
+ * a flow in the Designer, a package page, or the organisation, whose hierarchy is shown straight away (click a package or app to analyse it). */
 (function () {
   "use strict";
   const A = window.NovacuraAnalysis, D = window.NovacuraDiff, P = window.NovacuraPanel, X = window.NovacuraExport, H = window.NovacuraHub, S = window.NovacuraSearch;
@@ -18,16 +19,16 @@
   const shortId = (id) => `${String(id).slice(0, 8)}…`;
 
   const st = {
-    inited: false, hasToken: false, orgId: null, itemId: null, versionId: null, // what the Designer tab shows
-    scope: "item", packageId: "", packages: null, flowPackageId: null,
+    inited: false, hasToken: false, hub: null, orgId: null, itemId: null, versionId: null, // what the Hub tab shows (lib/flow-analysis/hub-context.js)
     busy: false, ctxKey: "",
     root: null, tree: null, rows: [], resultName: "", mode: "package", shownFor: "", fromOrg: null, drillScope: null,
-    searchCache: null, deployedDef: null, historyState: null, compareBack: "", lastBatchSize: -1
+    searchCache: null, deployedDef: null, historyState: null, compareBack: "", lastBatchSize: -1,
+    tab: null, shown: { kind: "none" } // the browser tab this panel belongs to; what the results area shows (analysis | search | org | other)
   };
   const names = new Map(); // cached names: org:<id>, pkg:<id>, item:<id>
   const flowCtx = () => (st.orgId && st.itemId ? { kind: "item", org: st.orgId, item: st.itemId, version: st.versionId } : null);
 
-  // ---------------- context (the Designer tab) ----------------
+  // ---------------- context (what the Hub tab shows: a flow in the Designer, a package page or the organisation) ----------------
   async function nameOf(kind, id, load) {
     const key = `${kind}:${id}`;
     if (!names.has(key)) names.set(key, load().catch(() => null));
@@ -39,78 +40,72 @@
 
   const verText = (def) => (def && def.lastCommittedVersionNumber != null ? `v${def.lastCommittedVersionNumber}${def.hasChanges ? " + unsaved changes" : ""}` : "");
 
-  async function showContext() {
-    const org = $("faOrg"), flow = $("faFlow"), pkg = $("faPackageName");
-    const ready = !!st.orgId && st.hasToken;
-    $("faContext").hidden = !ready;
-    $("faOpenHint").hidden = ready && !!st.itemId;
-    $("faOpenHint").textContent = !st.hasToken ? "" : st.orgId ? "No flow is open in the Designer: pick a package or the organisation below." : "Open a flow in the Flow Designer to start.";
-    if (!ready) return;
-    const key = `${st.orgId}|${st.itemId}|${st.versionId}`;
-    org.textContent = await orgName(st.orgId);
-    if (!st.itemId) { flow.textContent = "—"; pkg.textContent = "—"; return; }
-    flow.textContent = "…";
-    const def = await H.getItemDefinition(st.orgId, st.itemId).catch(() => null);
-    if (key !== `${st.orgId}|${st.itemId}|${st.versionId}`) return; // the Designer tab moved on meanwhile
-    const name = (def && def.name) || (await itemName(st.orgId, st.itemId));
+  /** Flow name with its current version (fresh from Flow each time) and, with an older version open, that version's number. */
+  async function flowLine(c) {
+    const def = await H.getItemDefinition(c.org, c.item).catch(() => null);
+    const name = (def && def.name) || (await itemName(c.org, c.item));
     let ver = verText(def);
-    if (st.versionId) {
+    if (c.version) {
       st.lastBatchSize = 1;
-      const b = await H.getVersionsBatch(st.orgId, [{ itemId: st.itemId, versionId: st.versionId }]).catch(() => null);
-      const f = findVersion(b, st.versionId, 0);
+      const b = await H.getVersionsBatch(c.org, [{ itemId: c.item, versionId: c.version }]).catch(() => null);
+      const f = findVersion(b, c.version, 0);
       ver = `viewing ${f && f.number != null ? `v${f.number}` : "an older version"}${ver ? ` · current ${ver}` : ""}`;
     }
-    flow.textContent = "";
-    flow.append(name, ver ? Object.assign(document.createElement("span"), { className: "fa-ver-badge", textContent: ver }) : "");
-    const p = def ? await packageOf(st.orgId, st.itemId, def).catch(() => null) : null;
-    st.flowPackageId = p ? p.id : null;
-    pkg.textContent = p ? p.name : "(App Library)";
-    if (p && !st.packageId) { st.packageId = p.id; fillPackages(); }
+    return `<dt>Flow</dt><dd>${E(name)}${ver ? `<span class="fa-ver-badge">${E(ver)}</span>` : ""}</dd>`;
   }
 
-  /** From the 5 s poll (and the tab opening): follows the Designer tab while the tab is shown. */
+  async function showContext() {
+    const c = st.hub, box = $("faContext");
+    $("faOpenHint").hidden = !!c;
+    box.hidden = !c;
+    if (!c) return;
+    const line = (k, v) => `<dt>${k}</dt><dd>${E(v)}</dd>`;
+    box.innerHTML = line("Organisation", "…");
+    if (!(await ensureSignIn())) return;
+    const parts = [line("Organisation", await orgName(c.org))];
+    if (c.kind === "package") parts.push(line("Package", await pkgName(c.org, c.package)));
+    if (c.kind === "item") parts.push(await flowLine(c));
+    if (c === st.hub) box.innerHTML = parts.join(""); // the Hub tab may have moved on while the names loaded
+    if (c.kind === "org" && !st.busy && st.shownFor !== `org:${c.org}`) analyse({ org: c.org, scope: "org" }); // the organisation page shows its hierarchy straight away
+  }
+
+  /** From the 5 s poll (and the tab opening): follows the active Hub tab while the tab is shown. */
   async function refreshState(first) {
     if (document.getElementById("panel-flow-analysis").hidden) return;
     const ctx = await send({ type: "FLOW_CONTEXT" });
     if (!ctx || !ctx.ok) return;
+    st.tab = (await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []))[0] || null;
     st.hasToken = !!ctx.hasFlowToken;
-    const key = `${ctx.orgId}|${ctx.itemId}|${ctx.versionId}|${st.hasToken}`;
+    const hub = ctx.hub || null;
+    const key = `${JSON.stringify(hub)}|${st.hasToken}`;
     const changed = key !== st.ctxKey;
-    st.orgId = ctx.orgId; st.itemId = ctx.itemId; st.versionId = ctx.versionId || null;
     if (changed) {
       st.ctxKey = key;
-      if (!st.packages || st.packages.org !== st.orgId) { st.packages = null; st.packageId = ""; }
-      if (!st.itemId && st.scope === "item") st.scope = st.orgId ? "package" : "item";
-      $("faScope").value = st.scope;
+      st.hub = hub;
+      st.orgId = hub ? hub.org : null;
+      st.itemId = hub && hub.kind === "item" ? hub.item : null;
+      st.versionId = hub && hub.kind === "item" ? hub.version || null : null;
+      if (st.drillScope && (!hub || st.drillScope.org !== hub.org || hub.kind !== "org")) st.drillScope = null; // the Hub tab moved on
+      updateUi();
       await showContext();
-      if (st.scope !== "item") loadPackages();
     } else if (first) { await showContext(); }
     updateUi();
   }
 
-  // ---------------- packages (scope "A package") ----------------
-  async function loadPackages() {
-    if (!st.orgId || !st.hasToken || (st.packages && st.packages.org === st.orgId)) { fillPackages(); return; }
-    const org = st.orgId;
-    try {
-      const list = [...(await H.getPackages(org))].sort((a, b) => String(a.name).localeCompare(String(b.name)));
-      st.packages = { org, list };
-    } catch (err) { st.packages = null; return; }
-    if (!st.packageId || !st.packages.list.some((p) => p.id === st.packageId)) st.packageId = (st.flowPackageId && st.packages.list.some((p) => p.id === st.flowPackageId) ? st.flowPackageId : st.packages.list[0] && st.packages.list[0].id) || "";
-    fillPackages();
-    updateUi();
+  // ---------------- sign-in (as in the extension: reload the Hub tab to pick up the Hub's own token) ----------------
+  let signingIn = null; // one Hub reload at a time
+  function ensureSignIn(force = false) {
+    if (!signingIn) signingIn = doSignIn(force).finally(() => { signingIn = null; });
+    return signingIn;
   }
-  function fillPackages() {
-    const sel = $("faPackage"), list = st.packages ? st.packages.list : [];
-    const sig = JSON.stringify(list.map((p) => [p.id, p.name]));
-    if (sel.dataset.sig !== sig) {
-      sel.dataset.sig = sig;
-      sel.innerHTML = "";
-      sel.appendChild(new Option("Choose a package…", ""));
-      for (const p of list) sel.appendChild(new Option(p.name, p.id));
-    }
-    sel.value = st.packageId;
-    sel.dispatchEvent(new Event("change"));
+  async function doSignIn(force) {
+    const s = $("faSessionHint");
+    if (!force && st.hasToken) { s.hidden = true; return true; }
+    s.hidden = false; s.textContent = "Not signed in: reloading the Hub page to pick up your sign-in…";
+    const r = await send({ type: "FA_SIGNIN", force });
+    if (r && r.ok) { st.hasToken = true; s.hidden = true; return true; }
+    s.textContent = "No Hub sign-in. Sign in on build.novacura.com in this tab; the panel updates by itself.";
+    return false;
   }
 
   /** The package an application or component belongs to: an id from its packageInfo, else the package whose products list it. */
@@ -124,42 +119,29 @@
   }
 
   // ---------------- what the buttons act on ----------------
-  /** The scope chosen in step 1: {kind: item|package|org, org, item|package} or null when it cannot be used yet. */
-  function target() {
-    if (!st.hasToken || !st.orgId) return null;
-    if (st.scope === "item") return st.itemId ? { kind: "item", org: st.orgId, item: st.itemId } : null;
-    if (st.scope === "package") return st.packageId ? { kind: "package", org: st.orgId, package: st.packageId } : null;
-    return { kind: "org", org: st.orgId };
-  }
+  /** What the Hub tab shows: {kind: item|package|org, org, item|package}, or null when the active tab is not a Hub page. */
+  const target = () => st.hub;
 
   function updateUi() {
-    const t = target(), ctx = flowCtx(), busy = st.busy;
-    $("faSessionHint").textContent = !st.hasToken ? "No Flow session yet: open Flow in a tab (or refresh the open Flow tab) and click in it once." : "";
-    $("faSessionHint").hidden = !$("faSessionHint").textContent;
-    $("faRefreshBtn").disabled = busy || !st.hasToken;
-    $("faPackageField").hidden = st.scope !== "package";
-    $("faPackageLabel").hidden = st.scope !== "package";
-    $("faScope").querySelector('option[value="item"]').disabled = !st.itemId;
-    $("faAnalyseBtn").textContent = { item: "Analyse flow", package: "Analyse package", org: "Show hierarchy" }[st.scope];
+    const t = target(), ctx = flowCtx(), busy = st.busy, item = !!(t && ctx);
+    $("panel-flow-analysis").classList.toggle("fa-off", !st.hub); // inactive while the active tab is not build.novacura.com
+    $("faAnalyseBtn").textContent = t ? { item: "Analyse flow", package: "Analyse package", org: "Refresh" }[t.kind] : "Analyse";
     $("faAnalyseBtn").disabled = busy || !t;
+    $("faIgnoreSys").parentElement.hidden = !!t && t.kind === "org"; // nothing is analysed on the organisation page
+    $("faSearchForm").hidden = $("faSearchChecks").hidden = !t;
     $("faSearchBtn").disabled = busy || !t;
-    $("faSearchQ").placeholder = { item: "Search this flow and its components", package: "Search all apps in this package", org: "Search all apps in the organisation" }[(st.drillScope || t || { kind: "item" }).kind];
-    $("faIgnoreSys").parentElement.hidden = st.scope === "org";
-    const note = $("faVersionsNote");
-    note.hidden = false;
-    note.textContent = !st.hasToken ? "" : !ctx ? "Open a flow in the Flow Designer to compare its versions or export it." : st.versionId ? "An older version is open: compare it with the current version, or export it." : "";
-    note.hidden = !note.textContent;
-    $("faVersionsBtn").hidden = !!(ctx && st.versionId);
-    $("faVersionsBtn").disabled = busy || !ctx || !!st.versionId;
-    $("faOlderBtn").hidden = !(ctx && st.versionId);
+    const sc = st.drillScope || t;
+    $("faSearchQ").placeholder = sc ? { item: "Search this flow and its components", package: "Search all apps in this package", org: "Search all apps in the organisation" }[sc.kind] : "Search text";
+    $("faVersionsBtn").hidden = !item || !!st.versionId; // only on the current version
+    $("faVersionsBtn").disabled = busy;
+    $("faOlderBtn").hidden = !item || !st.versionId; // only while an older version is open
     $("faOlderBtn").disabled = busy;
-    $("faExportBtn").disabled = busy || !ctx;
     updateOpenLinks();
   }
 
   // ---------------- analysis ----------------
   const result = () => $("faResult");
-  function show(html) { const r = result(); r.hidden = false; r.innerHTML = html; return r; }
+  function show(html) { const r = result(); r.hidden = false; r.innerHTML = html; st.shown = { kind: "other" }; return r; }
   const loading = (text) => show(`<div class="loading"><p id="faProgressText">${E(text)}</p><progress id="faProgress"></progress></div>`);
   const fail = (title, err) => { console.error(err); show(`<div class="fail"><b>${E(title)}</b><br>${E((err && err.message) || String(err))}</div>`); };
   function progress(label) {
@@ -171,10 +153,11 @@
   }
   function setBusy(b) { st.busy = b; updateUi(); }
 
-  async function analyse(params, origin = null) {
+  async function analyse(params, origin = null, retried = false) {
     setBusy(true);
     loading("Loading from Flow…");
     try {
+      if (!(await ensureSignIn())) throw new Error("No Hub sign-in.");
       const loader = window.NovacuraTree.createLoader(params.org, progress("Loading from Flow"));
       if (params.scope === "org") { // organisation: hierarchy only, each package or application can be analysed from it
         const packages = await loader.orgOverview();
@@ -192,6 +175,7 @@
       st.orgForResult = params.org;
       renderAnalysis();
     } catch (err) {
+      if (err.status === 401 && !retried && (await ensureSignIn(true))) { setBusy(false); return analyse(params, origin, true); }
       fail("Could not analyse.", err);
     } finally {
       setBusy(false);
@@ -201,6 +185,7 @@
   async function showOrg() {
     st.root = null; st.rows = []; st.drillScope = null;
     const r = show(P.renderOrgTree(await orgName(st.fromOrg.org), st.fromOrg.packages));
+    st.shown = { kind: "org" };
     P.initTreeFilters(r);
   }
 
@@ -271,6 +256,7 @@
     st.rows = A.apiFunctionRows(res.unique, res.nodes);
     const backToOrg = st.fromOrg && st.shownFor === `org:${st.fromOrg.org}` ? '<a href="#" data-show-org>← Organisation</a> · ' : "";
     const out = show(`<p class="results-for">${backToOrg}Results for <b>${E(st.resultName)}</b> · ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>` + P.renderPanel(st.tree, res, st.mode));
+    st.shown = { kind: "analysis" };
     if (st.mode === "item" && st.tree.children[0] && st.tree.children[0].def) out.querySelector("#view-index").insertAdjacentHTML("beforeend", exportCard(st.tree.children[0].def));
     P.initPanel(out);
     wireEntities(out);
@@ -295,7 +281,7 @@
     } catch (err) { console.error(err); alertIn(button, err); }
     finally { if (button) { button.disabled = false; button.textContent = old; } }
   }
-  const alertIn = (button, err) => { const t = button || $("faExportBtn"); t.insertAdjacentHTML("afterend", `<p class="fail">Could not export: ${E(err.message || String(err))}</p>`); };
+  const alertIn = (button, err) => { if (button) button.insertAdjacentHTML("afterend", `<p class="fail">Could not export: ${E(err.message || String(err))}</p>`); };
 
   /** An older (committed) version of a flow with the asset versions it used then. Modules are recognised by the flow's module-added events;
       other assets are loaded as committed versions (components). Assets used only indirectly sit under the component that uses them; any not
@@ -411,6 +397,7 @@
     st.root = null; st.rows = [];
     loading("Loading the deployed and older versions from Flow…");
     try {
+      if (!(await ensureSignIn())) throw new Error("No Hub sign-in.");
       const def = await H.getItemDefinition(c.org, c.item);
       const [pkg, envs] = await Promise.all([packageOf(c.org, c.item, def), H.getEnvironments(c.org)]);
       if (!pkg) throw new Error("Could not find the package of this flow.");
@@ -466,12 +453,13 @@
   }
 
   /** versionId: the other version (older one open in the Designer, or the one deployed to an environment or picked from the history); heading: card title. */
-  async function compareVersions(versionId = st.versionId, heading = "Changes since this version") {
+  async function compareVersions(versionId = st.versionId, heading = "Changes since this version", retried = false) {
     const base = flowCtx(), c = base && { ...base, version: versionId }; if (!c || !c.version) return;
     setBusy(true);
     st.root = null; st.rows = [];
     loading("Loading both versions from Flow…");
     try {
+      if (!(await ensureSignIn())) throw new Error("No Hub sign-in.");
       const [olderResp, current] = await Promise.all([H.getCommittedVersion(c.org, c.item, c.version), H.getItemDefinition(c.org, c.item)]);
       const older = definitionFrom(olderResp), r = D.diffFlows(older, current);
       // the flow's two versions first: their numbers, times and authors, and the older version's asset list if its definition has none
@@ -530,6 +518,7 @@
         D.renderDiff(r, { older: side(c.version, olderInfo, olderBy), newer: current.hasChanges ? { time: current.lastSavedAt, label: "unsaved changes", author: newerBy } : side(current.headVersionId, newerInfo, newerBy), assets }) + "</div></section></div>");
       st.shownFor = `compare:${c.item}:${c.version}`;
     } catch (err) {
+      if (err.status === 401 && !retried && (await ensureSignIn(true))) { setBusy(false); return compareVersions(versionId, heading, true); }
       fail("Could not compare.", err);
     } finally {
       setBusy(false);
@@ -586,17 +575,18 @@
     const children = await Promise.all(pkgs.map(async (p) => ({ name: p.name, type: "package", def: null, source: null, id: p.id, children: await loader.packageTree(p.id, p.name).then((t) => t.children) })));
     return { root: { name: await orgName(c.org), type: "root", def: null, source: null, children }, scope: `${await orgName(c.org)} (organisation)` };
   }
-  const designerUrl = (org) => (a) => (a.id && (a.type === "application" || a.type === "automation" || a.type === "workflow" || a.type === "component" || a.type === "module")
+  const designerUrl = (org) => (a) => (a.id && (a.type === "application" || a.type === "component" || a.type === "module")
     ? `https://build.novacura.com/admin/design/designer/organizations/${encodeURIComponent(org)}/items/${encodeURIComponent(a.id)}` : null);
   /** The results for q from the loaded flows (searchCache). */
   function showSearch(q, org) {
     const res = S.searchTree(st.searchCache.root, q, { matchCase: $("faSearchCase").checked, wholeWord: $("faSearchWord").checked });
     const when = new Date(st.searchCache.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    const back = st.fromOrg && st.fromOrg.org === org ? '<a href="#" data-show-org>← Organisation</a> · ' : "";
+    const back = st.fromOrg && st.hub && st.hub.kind === "org" && st.fromOrg.org === st.hub.org ? '<a href="#" data-show-org>← Organisation</a> · ' : "";
     const out = show(`<p class="results-for">${back}Searched <b>${E(st.searchCache.scope)}</b> · flows loaded ${E(when)}</p>` + S.renderSearch(res, { scope: st.searchCache.scope, designerUrl: designerUrl(org) }));
     S.initSearch(out);
+    st.shown = { kind: "search", q, org };
   }
-  async function runSearch() {
+  async function runSearch(retried = false) {
     const c = searchScope(), q = $("faSearchQ").value.trim();
     if (!c || !q || st.busy) return;
     setBusy(true);
@@ -605,24 +595,144 @@
       const key = scopeKey(c);
       if (!st.searchCache || st.searchCache.key !== key || Date.now() - st.searchCache.at > SEARCH_CACHE_MS) {
         loading("Loading the flows to search from Flow…");
+        if (!(await ensureSignIn())) throw new Error("No Hub sign-in.");
         const loader = window.NovacuraTree.createLoader(c.org, progress("Loading the flows to search from Flow"));
         st.searchCache = { key, at: Date.now(), ...(await searchRoot(c, loader)) };
       }
       showSearch(q, c.org);
     } catch (err) {
+      if (err.status === 401 && !retried && (await ensureSignIn(true))) { setBusy(false); return runSearch(true); }
       fail("Could not search.", err);
     } finally {
       setBusy(false);
     }
   }
 
-  // ---------------- show a step in the Designer ----------------
+  // ---------------- show a step in the designer (from the extension's panel.js) ----------------
+  /* The designer's own step links (its "Copy link" on a step): …/items/{item}?item={stepId}&docPath={sub flow ids joined by "."}; opening one
+     scrolls to the step and selects it. With that flow open in the Hub tab, the link is applied in place (pushState + popstate, so the
+     designer's router picks it up without reloading); otherwise the flow opens at the step in a new tab. */
+  const stepUrl = (org, item, step, path) => {
+    const u = new URL(`https://build.novacura.com/admin/design/designer/organizations/${encodeURIComponent(org)}/items/${encodeURIComponent(item)}`);
+    if (step) u.searchParams.set("item", step);
+    if (step && path) u.searchParams.set("docPath", path);
+    return u.toString();
+  };
   async function gotoStep(link) {
-    const org = st.orgId || (st.fromOrg && st.fromOrg.org); if (!org) return;
+    const ctx = st.hub, tab = st.tab;
+    const org = (ctx && ctx.org) || (st.fromOrg && st.fromOrg.org); if (!org) return;
+    const item = link.dataset.gotoItem, step = link.dataset.gotoStep || "", path = link.dataset.gotoPath || "", url = stepUrl(org, item, step, path);
     document.querySelectorAll("#faResult .goto.on").forEach((x) => x.classList.remove("on"));
+    if (!(step && tab && ctx && ctx.kind === "item" && ctx.item === item && !ctx.version)) { // another flow (or no step): open it in a new tab
+      openWithState(url);
+      return;
+    }
     link.classList.add("on");
-    const r = await send({ type: "FA_GOTO_STEP", orgId: org, itemId: link.dataset.gotoItem, stepId: link.dataset.gotoStep || "", path: link.dataset.gotoPath || "" });
-    if (!r || !r.ok) showError((r && r.error) || "Could not open the step in the Designer.");
+    const tabId = tab.id;
+    try { // the designer's own calls first (content/designer-hook.js): scroll to and select the step, no navigation at all
+      const [r] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", args: [step, path ? path.split(".") : []],
+        func: (id, p) => !!(window.__ncFlowAnalysis && window.__ncFlowAnalysis.goto(id, p)) });
+      if (r && r.result) { await chrome.tabs.update(tabId, { active: true }); return; }
+    } catch (err) { console.error(err); }
+    try { // else the step link, applied in place
+      await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", args: [url], func: (u) => {
+        const cur = new URL(location.href), next = new URL(u);
+        cur.searchParams.delete("item"); cur.searchParams.delete("docPath"); cur.searchParams.delete("start");
+        for (const [k, v] of next.searchParams) cur.searchParams.set(k, v);
+        history.pushState(history.state, "", cur.toString());
+        window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+      } });
+      await chrome.tabs.update(tabId, { active: true });
+    } catch (err) { // no access to the page: load the step link instead
+      console.error(err);
+      await chrome.tabs.update(tabId, { url });
+      return;
+    }
+    // the designer removes ?item= once it has shown the step; if it is still there after a moment, offer to load the link instead
+    setTimeout(async () => {
+      const t = await chrome.tabs.get(tabId).catch(() => null);
+      let still = false; try { still = t && new URL(t.url).searchParams.get("item") === step; } catch (e) { /* ignore */ }
+      if (still && link.isConnected && !link.parentElement.querySelector(".goto-reload")) link.insertAdjacentHTML("afterend",
+        ` <a href="#" class="goto-reload" data-reload-url="${E(url)}" title="Reload the designer at this step">Didn't move? Reload at this step</a>`);
+    }, 2500);
+  }
+
+  // ---------------- carry the panel to a new tab (from the extension's panel.js) ----------------
+  /* A flow opened from the panel opens in a new tab; the panel's state goes with it (chrome.storage.session, "carry:<tab id>"): the loaded
+     analysis or search (re-shown from the same data, no Hub calls), the search text and options, filters and scroll position.
+     The new tab's panel picks it up when it opens (straight away where the browser allows it, else on the toolbar button). */
+  function snapshot() {
+    const out = $("faResult");
+    const inputs = [...out.querySelectorAll("input")].map((i) => (i.type === "checkbox" ? i.checked : i.value));
+    const base = { kind: st.shown.kind, scroll: window.scrollY, inputs, fromOrg: st.fromOrg, drillScope: st.drillScope,
+      q: $("faSearchQ").value, matchCase: $("faSearchCase").checked, wholeWord: $("faSearchWord").checked, at: Date.now() };
+    if (st.shown.kind === "analysis" && st.root) return { ...base, root: st.root, mode: st.mode, resultName: st.resultName, shownFor: st.shownFor };
+    if (st.shown.kind === "search" && st.searchCache) return { ...base, searchCache: st.searchCache, searchQ: st.shown.q, org: st.shown.org };
+    if (st.shown.kind === "org") return base;
+    const copy = out.cloneNode(true); // anything else as it looks (its buttons work on the flow they were made for, so they are left out)
+    copy.querySelectorAll("button, [data-deployed], [data-history], [data-history-more], [data-show-deployed], [data-export-version], [data-export-zip]").forEach((b) => b.remove());
+    return { ...base, kind: "html", html: copy.innerHTML };
+  }
+  /* The Hub keeps its Microsoft sign-in in the tab's own session storage, so a new tab would ask to sign in again. The new tab first opens a
+     small static file of the Hub (same site, no sign-in), gets a copy of the Hub tab's session storage, then goes on to the flow, signed in. */
+  const SEED_URL = "https://build.novacura.com/admin/design/assets/appsettings.json";
+  const readHubSession = (tabId) => chrome.scripting.executeScript({ target: { tabId }, func: () => JSON.stringify(Object.entries(sessionStorage)) })
+    .then((r) => r && r[0] && r[0].result, () => null);
+  function whenLoaded(tabId) {
+    return new Promise((resolve) => {
+      const done = () => { chrome.tabs.onUpdated.removeListener(on); clearTimeout(timer); resolve(); };
+      const on = (id, change) => { if (id === tabId && change.status === "complete") done(); };
+      const timer = setTimeout(done, 15000);
+      chrome.tabs.onUpdated.addListener(on);
+      chrome.tabs.get(tabId).then((t) => { if (t.status === "complete" && t.url && t.url.startsWith(SEED_URL)) done(); }, () => {});
+    });
+  }
+  async function openSignedIn(t, url, seeding) {
+    const seed = await seeding;
+    try {
+      if (!seed) throw new Error("no session to copy");
+      await whenLoaded(t.id);
+      await chrome.scripting.executeScript({ target: { tabId: t.id }, args: [seed, url], func: (s, u) => {
+        for (const [k, v] of JSON.parse(s)) { try { sessionStorage.setItem(k, v); } catch (e) { /* full */ } }
+        location.replace(u);
+      } });
+    } catch (e) { await chrome.tabs.update(t.id, { url }).catch(() => {}); } // without a copy: open it as it is (the Hub asks to sign in)
+  }
+  async function openWithState(url) {
+    const tab = st.tab, fromHub = tab && hubContext(tab.url || "");
+    const seeding = fromHub ? readHubSession(tab.id) : Promise.resolve(null);
+    const opening = chrome.tabs.create({ url: fromHub ? SEED_URL : url, index: tab ? tab.index + 1 : undefined });
+    const snap = snapshot();
+    const t = await opening;
+    if (fromHub) openSignedIn(t, url, seeding);
+    const key = `carry:${t.id}`;
+    try { await chrome.storage.session.set({ [key]: snap }); }
+    catch (e) { // too large to keep (a big tree): keep the page as it looks instead
+      const { root: r, searchCache: sc, ...light } = snap;
+      await chrome.storage.session.set({ [key]: { ...light, kind: "html", html: $("faResult").innerHTML } }).catch(() => {});
+    }
+    try { await chrome.sidePanel.setOptions({ tabId: t.id, path: "sidepanel.html", enabled: true }); await chrome.sidePanel.open({ tabId: t.id }); }
+    catch (e) { /* the browser only opens a panel from a click; the toolbar button in the new tab opens it with the same state */ }
+  }
+  async function restoreCarried() {
+    const tab = st.tab;
+    if (!tab) return false;
+    const key = `carry:${tab.id}`, o = (await chrome.storage.session.get(key))[key];
+    if (!o || Date.now() - o.at > 24 * 3600 * 1000) return false;
+    await chrome.storage.session.remove(key);
+    $("faSearchQ").value = o.q || ""; $("faSearchCase").checked = !!o.matchCase; $("faSearchWord").checked = !!o.wholeWord;
+    st.fromOrg = o.fromOrg || null; st.drillScope = o.drillScope || null;
+    if (o.kind === "analysis" && o.root) { st.root = o.root; st.mode = o.mode; st.resultName = o.resultName; st.shownFor = o.shownFor; renderAnalysis(); }
+    else if (o.kind === "search" && o.searchCache) { st.searchCache = o.searchCache; showSearch(o.searchQ, o.org); }
+    else if (o.kind === "org" && st.fromOrg) { st.shownFor = `org:${st.fromOrg.org}`; await showOrg(); }
+    else if (o.html) { show(o.html); S.initSearch($("faResult")); }
+    const inputs = [...$("faResult").querySelectorAll("input")];
+    if (o.inputs && inputs.length === o.inputs.length) inputs.forEach((i, n) => {
+      if (i.type === "checkbox") { if (i.checked !== o.inputs[n]) { i.checked = o.inputs[n]; i.dispatchEvent(new Event("change", { bubbles: true })); } }
+      else if (i.type !== "file" && o.inputs[n]) { i.value = o.inputs[n]; i.dispatchEvent(new Event("input", { bubbles: true })); }
+    });
+    setTimeout(() => window.scrollTo(0, o.scroll || 0), 50);
+    return true;
   }
 
   /** "Open" links: not for the flow that is already open in the Designer tab. */
@@ -637,7 +747,7 @@
      its rows, including the rows of the components it uses. Run as "-" is a script step (no run-as user). */
   const runAsText = (v) => (v === "-" ? "(script step)" : v === "cloud" ? "(IFS Cloud)" : v);
   function xlsxSheets() {
-    const apps = st.tree.children.filter((c) => ["application", "automation", "workflow", "page", "component"].includes(c.type));
+    const apps = st.tree.children.filter((c) => c.type === "application" || c.type === "page" || c.type === "component");
     const used = new Set(), sheetName = (name) => { // Excel: at most 31 characters, no []:*?/\, unique, not "Overview"
       const base = String(name).replace(/[\[\]:*?\/\\]+/g, "_").replace(/^'+|'+$/g, "").trim().slice(0, 31) || "Application";
       let n = base, i = 2;
@@ -673,13 +783,10 @@
 
   // ---------------- wiring ----------------
   function init() {
-    $("faRefreshBtn").addEventListener("click", () => { st.ctxKey = ""; st.packages = null; refreshState(true); });
-    $("faScope").addEventListener("change", () => { st.scope = $("faScope").value; if (st.scope !== "item") loadPackages(); updateUi(); });
-    $("faPackage").addEventListener("change", () => { if ($("faPackage").value !== st.packageId) { st.packageId = $("faPackage").value; updateUi(); } });
     $("faIgnoreSys").addEventListener("change", () => { chrome.storage.local.set({ faIgnoreSys: $("faIgnoreSys").checked }); renderAnalysis(); });
     chrome.storage.local.get("faIgnoreSys").then(({ faIgnoreSys }) => { $("faIgnoreSys").checked = faIgnoreSys !== false; }); // on by default
     $("faAnalyseBtn").addEventListener("click", () => {
-      const t = target(); if (!t) return;
+      const t = target(); if (!t || st.busy) return;
       if (t.kind === "item") analyse({ org: t.org, item: t.item });
       else if (t.kind === "package") analyse({ org: t.org, package: t.package });
       else analyse({ org: t.org, scope: "org" });
@@ -687,11 +794,12 @@
     $("faSearchForm").addEventListener("submit", (e) => { e.preventDefault(); runSearch(); });
     $("faVersionsBtn").addEventListener("click", () => showDeployed());
     $("faOlderBtn").addEventListener("click", () => compareVersions());
-    $("faExportBtn").addEventListener("click", (e) => { const c = flowCtx(); if (!c) return; if (c.version) exportVersion(c, c.version, "older", e.currentTarget); else exportCurrent(c, e.currentTarget); });
 
     $("faResult").addEventListener("click", (e) => {
       const go = e.target.closest("[data-goto-item]");
       if (go) { e.preventDefault(); gotoStep(go); return; }
+      const rl = e.target.closest("[data-reload-url]");
+      if (rl) { e.preventDefault(); if (st.tab) chrome.tabs.update(st.tab.id, { url: rl.dataset.reloadUrl }); rl.remove(); return; }
       const ez = e.target.closest("[data-export-zip]");
       if (ez && flowCtx()) { exportCurrent(flowCtx(), ez); return; }
       if (ez && st.mode === "item" && st.root && st.root.children[0]) { exportCurrent({ org: (st.fromOrg || flowCtx() || { org: st.orgId }).org, item: st.root.children[0].id }, ez); return; }
@@ -723,9 +831,11 @@
     });
   }
 
-  window.faOnShow = function faOnShow() {
-    if (!st.inited) { st.inited = true; init(); }
-    refreshState(true);
+  window.faOnShow = async function faOnShow() {
+    const first = !st.inited;
+    if (first) { st.inited = true; init(); }
+    await refreshState(true);
+    if (first) await restoreCarried();
   };
   window.refreshFlowAnalysisState = () => refreshState(false);
 })();

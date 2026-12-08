@@ -10,6 +10,7 @@ importScripts(
   "lib/flow-connect-rest.js",
   "lib/tracking.js",
   "lib/flow-designer-tab.js",
+  "lib/flow-analysis/hub-context.js",
   "lib/module-merge.js",
   "lib/flow-modules.js",
   "lib/flow-transfer.js",
@@ -214,6 +215,8 @@ chrome.webRequest.onBeforeSendHeaders.addListener(
       if (!flowToken.get()) log("Captured a Novacura Flow session token from", details.url);
       flowToken.set(token);
       persistFlowToken(token);
+      const fromHub = String(details.initiator || "").startsWith("https://build.novacura.com"); // the Hub page's own calls, not Buddy's
+      if (fromHub) faTokenWaiters = faTokenWaiters.filter((w) => (w.old !== token ? (w.resolve(true), false) : true)); // Flow Analysis sign-in (faSignIn)
     } else if (diagnosticLogsLeft > 0 && details.type === "xmlhttprequest") {
       diagnosticLogsLeft--;
       const headerNames = (details.requestHeaders || []).map((h) => h.name);
@@ -264,6 +267,36 @@ async function refreshDesignerTabState() {
   await persistDesignerTabState();
 }
 
+/* The sites Buddy works on: the Flow Designer and Hub (build.novacura.com), the Flow web client (app.novacura.com),
+   the IFS Cloud instances added in Settings, any other IFS Cloud page (…/main/ifsapplications/…, so a new instance can be
+   added from it) and Buddy's own pages. As in the Flow Analysis extension, the side panel is switched on per tab, only on
+   these sites: on any other tab the toolbar button is disabled (Chrome shows it grey) and the panel is switched off there, so
+   Chrome hides it on that tab and shows it again, as it was, when the user comes back to the tab. */
+const BUDDY_HOSTS = new Set(["build.novacura.com", "app.novacura.com"]);
+async function isBuddySite(url) {
+  let u;
+  try { u = new URL(url || ""); } catch { return false; }
+  if (u.protocol === "chrome-extension:") return u.host === chrome.runtime.id;
+  if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+  if (BUDDY_HOSTS.has(u.hostname) || u.pathname.startsWith("/main/ifsapplications/")) return true;
+  return !!IfsInstances.findInstanceForHost(await instanceStore.listInstances().catch(() => []), u.hostname);
+}
+async function refreshActionForTab(tab) {
+  if (!tab || tab.id == null || tab.id < 0) return;
+  const on = await isBuddySite(tab.url || tab.pendingUrl);
+  (on ? chrome.action.enable(tab.id) : chrome.action.disable(tab.id)).catch(() => {});
+  chrome.sidePanel.setOptions(on ? { tabId: tab.id, path: "sidepanel.html", enabled: true } : { tabId: tab.id, enabled: false }).catch(() => {});
+}
+async function refreshActionForAllTabs() {
+  for (const t of await chrome.tabs.query({}).catch(() => [])) await refreshActionForTab(t);
+}
+chrome.tabs.onActivated.addListener(({ tabId }) => chrome.tabs.get(tabId).then(refreshActionForTab, () => {}));
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => refreshActionForTab(tab));
+chrome.tabs.onCreated.addListener(refreshActionForTab);
+chrome.sidePanel.setOptions({ enabled: false }).catch(() => {}); // no panel by default; Buddy's sites switch it on for their tabs
+chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && changes.ifsInstances) refreshActionForAllTabs(); });
+refreshActionForAllTabs();
+
 chrome.tabs.onActivated.addListener(() => refreshDesignerTabState());
 chrome.tabs.onUpdated.addListener(() => refreshDesignerTabState());
 chrome.tabs.onRemoved.addListener(() => refreshDesignerTabState());
@@ -288,58 +321,24 @@ async function faHub({ path, text, json }) {
   return { ok: true, status: res.status, body: text ? await res.text() : await res.json() };
 }
 
-/* Flow Analysis: show a step in the Designer. With that flow open in the front Designer tab the Designer's own service is
-   called (content/designer-hook.js) or its step link is applied in place; otherwise the flow opens at the step in a new tab
-   that gets a copy of the Hub tab's session storage, so it does not ask to sign in again. */
-const FA_SEED_URL = "https://build.novacura.com/admin/design/assets/appsettings.json";
-function faStepUrl(orgId, itemId, step, path) {
-  const u = new URL(`https://build.novacura.com/admin/design/designer/organizations/${encodeURIComponent(orgId)}/items/${encodeURIComponent(itemId)}`);
-  if (step) u.searchParams.set("item", step);
-  if (step && path) u.searchParams.set("docPath", path);
-  return u.toString();
-}
-async function faOpenSignedIn(url, fromTab) {
-  const t = await chrome.tabs.create({ url: fromTab ? FA_SEED_URL : url, index: fromTab ? fromTab.index + 1 : undefined });
-  if (!fromTab) return;
+/* Flow Analysis sign-in, as in the extension (lib/signin.js): without a valid Flow token (or force, after a 401) the active
+   Hub tab is reloaded, so the Hub makes its own API calls again and the token is picked up from them. Waits up to 30 s. */
+let faTokenWaiters = [];
+async function faSignIn({ force }) {
+  if (!force && flowToken.get()) return { ok: true };
+  let tab = null;
   try {
-    const [seed] = await chrome.scripting.executeScript({ target: { tabId: fromTab.id }, func: () => JSON.stringify(Object.entries(sessionStorage)) });
-    if (!seed || !seed.result) throw new Error("no session to copy");
-    await new Promise((resolve) => {
-      const done = () => { chrome.tabs.onUpdated.removeListener(on); clearTimeout(timer); resolve(); };
-      const on = (id, change) => { if (id === t.id && change.status === "complete") done(); };
-      const timer = setTimeout(done, 15000);
-      chrome.tabs.onUpdated.addListener(on);
-      chrome.tabs.get(t.id).then((x) => { if (x.status === "complete" && x.url && x.url.startsWith(FA_SEED_URL)) done(); }, () => {});
-    });
-    await chrome.scripting.executeScript({ target: { tabId: t.id }, args: [seed.result, url], func: (s, u) => {
-      for (const [k, v] of JSON.parse(s)) { try { sessionStorage.setItem(k, v); } catch { /* full */ } }
-      location.replace(u);
-    } });
-  } catch { await chrome.tabs.update(t.id, { url }).catch(() => {}); }
-}
-async function faGotoStep({ orgId, itemId, stepId, path }) {
-  const url = faStepUrl(orgId, itemId, stepId, path);
-  const here = designerTabState && designerTabState.itemId === itemId && !designerTabState.versionId ? designerTabState.tabId : null;
-  if (stepId && here) {
-    try {
-      const [r] = await chrome.scripting.executeScript({ target: { tabId: here }, world: "MAIN", args: [stepId, path ? String(path).split(".") : []], func: (id, p) => !!(window.__ncFlowAnalysis && window.__ncFlowAnalysis.goto(id, p)) });
-      if (r && r.result) { await chrome.tabs.update(here, { active: true }); return { ok: true, how: "designer" }; }
-    } catch { /* fall through to the step link */ }
-    try {
-      await chrome.scripting.executeScript({ target: { tabId: here }, world: "MAIN", args: [url], func: (u) => {
-        const cur = new URL(location.href), next = new URL(u);
-        cur.searchParams.delete("item"); cur.searchParams.delete("docPath"); cur.searchParams.delete("start");
-        for (const [k, v] of next.searchParams) cur.searchParams.set(k, v);
-        history.pushState(history.state, "", cur.toString());
-        window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
-      } });
-      await chrome.tabs.update(here, { active: true });
-      return { ok: true, how: "link" };
-    } catch { await chrome.tabs.update(here, { url }).catch(() => {}); return { ok: true, how: "reload" }; }
-  }
-  const [hub] = await chrome.tabs.query({ url: "https://build.novacura.com/*" });
-  await faOpenSignedIn(url, hub || null);
-  return { ok: true, how: "new tab" };
+    const win = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+    [tab] = await chrome.tabs.query({ active: true, windowId: win.id });
+  } catch { tab = null; }
+  if (!tab || !hubContext(tab.url || "")) return { ok: !!flowToken.get() };
+  const fresh = new Promise((resolve) => {
+    const w = { old: flowToken.get(), resolve };
+    faTokenWaiters.push(w);
+    setTimeout(() => { faTokenWaiters = faTokenWaiters.filter((x) => x !== w); resolve(false); }, 30000);
+  });
+  await chrome.tabs.reload(tab.id);
+  return { ok: await fresh };
 }
 
 function boundFlowFetch() {
@@ -1005,7 +1004,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         case "FLOW_CONTEXT": { // the open flow and the organisation the tab starts on
           const { [LAST_FLOW_ORG_KEY]: lastOrgId } = await chrome.storage.local.get(LAST_FLOW_ORG_KEY);
-          return sendResponse({ ok: true, orgId: designerTabState ? designerTabState.orgId : lastOrgId || null, itemId: designerTabState ? designerTabState.itemId : null, versionId: designerTabState ? designerTabState.versionId || null : null, hasFlowToken: !!flowToken.get() });
+          let hub = null; // what the active Hub tab shows: a flow, a package or the organisation (Flow Analysis tab)
+          try {
+            const win = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+            const [activeTab] = await chrome.tabs.query({ active: true, windowId: win.id });
+            hub = activeTab ? hubContext(activeTab.url || "") : null;
+          } catch { hub = null; }
+          return sendResponse({ ok: true, orgId: designerTabState ? designerTabState.orgId : lastOrgId || null, itemId: designerTabState ? designerTabState.itemId : null, versionId: designerTabState ? designerTabState.versionId || null : null, hasFlowToken: !!flowToken.get(), hub });
         }
         case "FLOW_ENVIRONMENTS": { // the org's environments, and where the given flows are deployed
           const flowFetch = boundFlowFetch();
@@ -1041,7 +1046,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         // Flow Analysis (read-only): the side panel loads flows, versions and deployments through this one proxy.
         case "FA_HUB": return sendResponse(await faHub(message));
-        case "FA_GOTO_STEP": return sendResponse(await faGotoStep(message));
+        case "FA_SIGNIN": return sendResponse(await faSignIn(message));
         case "CC_SHAPE": { // read-only: how a designer item stores its content (key names, sizes, step types; no content)
           const d = await FlowDesignerTab.getDesignerData({ flowFetch: boundFlowFetch(), orgId: message.orgId, itemId: message.itemId });
           const describe = (v, depth) => {

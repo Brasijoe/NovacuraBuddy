@@ -547,40 +547,21 @@
 
     <section id="panel-flow-analysis" role="tabpanel" hidden>
       <div class="fa-head">
-        <div class="fa-top">
-          <span id="faSessionHint" class="api-hint" hidden></span>
-          <button id="faRefreshBtn" class="btn-ghost" title="Read the open flow again">&#8635; Refresh</button>
-        </div>
-        <dl id="faContext" class="fa-ctx" hidden>
-          <dt>Organisation</dt><dd id="faOrg"></dd>
-          <dt>Flow</dt><dd id="faFlow"></dd>
-          <dt>Package</dt><dd id="faPackageName"></dd>
-        </dl>
-        <p id="faOpenHint" class="fa-note">Open a flow in the Flow Designer, or pick a package below.</p>
-        <div class="fa-scope">
-          <label for="faScope">Analyse</label>
-          <select id="faScope" data-plain>
-            <option value="item">The open flow</option>
-            <option value="package">A package</option>
-            <option value="org">The organisation (hierarchy)</option>
-          </select>
-          <label for="faPackage" id="faPackageLabel" hidden>Package</label>
-          <div id="faPackageField" hidden><select id="faPackage"></select></div>
-        </div>
+        <span id="faSessionHint" class="api-hint" hidden></span>
+        <dl id="faContext" class="fa-ctx" hidden></dl>
+        <p id="faOpenHint" class="fa-note">Open build.novacura.com in this tab: an organisation, a package or a flow.</p>
         <div class="fa-run">
           <button id="faAnalyseBtn" class="btn-primary" disabled>Analyse</button>
-          <button id="faVersionsBtn" disabled>Compare versions</button>
+          <button id="faVersionsBtn" hidden>Compare versions</button>
           <button id="faOlderBtn" hidden>Compare with current version</button>
-          <button id="faExportBtn" disabled>Export .zip</button>
           <label class="fa-check" title="Leave out calls to IFS framework packages ending in _SYS (Client_SYS, Error_SYS, …)"><input type="checkbox" id="faIgnoreSys" checked /> Ignore _SYS packages</label>
-          <span class="info-tip" data-tip="Analyse: errors and warnings per step (click a step to show it in the Designer), phrases and translations, the IFS projections, PL/SQL APIs, views and tables the flows use, and the APPs10 table with Excel/CSV export. The scope is the flow open in the Designer, a package, or the whole organisation. Compare versions: the open flow against the version deployed on each environment, any older committed version or the unsaved changes, down to the changed steps and fields in every asset. Export .zip: the flow with everything it uses as JSON and FlowScript files. Search looks in names, step labels, every text in a step (SQL, scripts, conditions), phrases and module source. Everything is read-only."></span>
+          <span class="info-tip" data-tip="Follows the Hub tab: a flow open in the Designer, a package page or the organisation. Analyse: errors and warnings per step (click a step to show it in the Designer), phrases and translations, the IFS projections, PL/SQL APIs, views and tables the flows use, and the APPs10 table with Excel/CSV export. On the organisation page the hierarchy is shown: click a package or an application to analyse it. Compare versions: the open flow against the version deployed on each environment, any older committed version or the unsaved changes, down to the changed steps and fields in every asset. Export (in the results): the flow with everything it uses as a zip of JSON and FlowScript files. Search looks in names, step labels, every text in a step (SQL, scripts, conditions), phrases and module source. Everything is read-only."></span>
         </div>
-        <p id="faVersionsNote" class="fa-note" hidden></p>
-        <form id="faSearchForm" class="fa-search" autocomplete="off">
+        <form id="faSearchForm" class="fa-search" autocomplete="off" hidden>
           <input id="faSearchQ" type="search" placeholder="Search text" aria-label="Search text" />
           <button id="faSearchBtn" type="submit" disabled>Search</button>
         </form>
-        <div class="fa-checks">
+        <div id="faSearchChecks" class="fa-checks" hidden>
           <label class="fa-check"><input type="checkbox" id="faSearchCase" /> Match case</label>
           <label class="fa-check"><input type="checkbox" id="faSearchWord" /> Whole word</label>
         </div>
@@ -691,6 +672,7 @@
     <script src="lib/flow-analysis/hub.js"></script>
     <script src="lib/flow-analysis/tree.js"></script>
     <script src="lib/flow-analysis/search.js"></script>
+    <script src="lib/flow-analysis/hub-context.js"></script>
     <script src="panels/flow-analysis.js"></script>
     <script src="panels/module-compare.js"></script>
     <script src="panels/flow-docs.js"></script>
