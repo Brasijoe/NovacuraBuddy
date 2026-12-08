@@ -317,6 +317,10 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
   };
   /** Picks the existing module `name` (when the org has it) as the Flow module; applied as soon as the module list is known. */
   return {
+    /** Ticks or unticks "Only deploy LUs with changes" (ticked after Load Flow Properties; the user can untick it). */
+    setOnlyChanged(on) {
+      if (offerFlowPropertiesModule && !onlyChangedOpt.input.disabled) onlyChangedOpt.input.checked = !!on;
+    },
     preferModule(name) {
       preferred = name;
       if (knownModules.includes(name)) fillModuleSelect(knownModules);
