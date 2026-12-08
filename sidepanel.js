@@ -12,11 +12,12 @@ function showTab(name) {
     btn.classList.toggle("is-active", !!active);
     btn.title = active ? active.textContent : "";
   }
-  // Subheader under the tab bar: which tab is open (and the menu group it sits in).
+  // Slim bar at the top: icon + name of the open tab (the header and the tabs are hidden until the mouse is at the top).
   const openItem = document.getElementById(`tab-${name}`);
-  const openGroup = openItem.closest(".tab-group");
-  const itemLabel = openItem.firstChild.textContent.trim();
-  document.getElementById("tabSubheader").textContent = openGroup ? `${openGroup.querySelector(".tab-group-btn").firstChild.textContent.trim()} › ${itemLabel}` : itemLabel;
+  document.getElementById("slimIcon").innerHTML = tabIconSvg(name);
+  document.getElementById("slimName").textContent = [...openItem.childNodes].find((n) => n.nodeType === 3).textContent.trim();
+  document.getElementById("hdrWrap").classList.remove("is-open"); // a tab was picked: retract the header again
+  document.getElementById("slimBar").setAttribute("aria-expanded", "false");
   try { localStorage.setItem(TAB_KEY, name); } catch { /* per-viewer convenience only */ }
   if (name === "quick-reports" && !qrLoadedOnce) refreshQuickReports();
   if (name === "quick-reports") qruOnShow();
@@ -31,6 +32,25 @@ function showTab(name) {
   if (name === "event-triggers") etOnShow();
   if (name === "entity-check") ecOnShow();
   if (name === "step-pin") spOnShow(); else spOnHide();
+}
+
+// Tab icons in front of every tab in the menus.
+for (const tab of TABS) {
+  const item = document.getElementById(`tab-${tab}`);
+  const icon = document.createElement("span");
+  icon.className = "tab-icon";
+  icon.innerHTML = tabIconSvg(tab);
+  item.prepend(icon);
+}
+
+// The slim bar: clicking it (touch, keyboard) opens or closes the header; the lock state shows on it.
+{
+  const wrap = document.getElementById("hdrWrap"), bar = document.getElementById("slimBar");
+  bar.addEventListener("click", () => { const open = wrap.classList.toggle("is-open"); bar.setAttribute("aria-expanded", String(open)); });
+  const lockStatus = document.getElementById("lockStatus"), slimLock = document.getElementById("slimLock");
+  const syncLock = () => { slimLock.hidden = lockStatus.hidden || !lockStatus.classList.contains("status-locked"); };
+  new MutationObserver(syncLock).observe(lockStatus, { attributes: true, childList: true, characterData: true, subtree: true });
+  syncLock();
 }
 
 // After unlocking the saved credentials, reload what the open tab could not read while locked.
