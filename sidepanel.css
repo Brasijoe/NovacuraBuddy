@@ -831,6 +831,8 @@ input.ft-filter:focus-visible { border-color: var(--accent); outline: none; }
 #faResult .tag.module { background: #8000ff; }
 #faResult .tag.phrasebook { background: #c46a00; }
 #faResult .tag.page { background: #0a8f8f; }
+#faResult .tag.automation { background: #d6336c; }
+#faResult .tag.workflow { background: #7048e8; }
 #faResult .tag.package { background: #2e7d32; }
 #faResult .tag.root { background: #888; }
 #faResult details.node { margin: 2px 0; }
