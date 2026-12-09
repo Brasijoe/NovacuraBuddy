@@ -1,6 +1,10 @@
 const TAB_KEY = "activeTab";
 const SPLIT_KEY = "splitTab";
 let splitTab = null; // second tab shown below the first (split view)
+/* Tabs that only work with build.novacura.com open in the tab this side panel belongs to (the panel is per tab). On any
+   other site they are disabled in the sidebar, and an open one shows a note instead of its content. */
+const HUB_ONLY_TABS = { "flow-analysis": "Flow Analysis follows the Hub page", "step-pin": "Pin Step reads the step window of the Flow Designer" };
+let onHubSite = true; // set from this panel's tab once it is known (see the end of this file)
 const TABS = ["tracker", "recorder", "quick-reports", "custom-lus", "flow-deps", "flow-docs", "api-modules", "flows", "classic-migration", "step-recorder", "module-compare", "commit-chain", "flow-analysis", "permission-check", "entity-check", "event-triggers", "step-pin", "permission-sets", "basic-data"];
 
 function showTab(name) {
@@ -30,6 +34,7 @@ function showTab(name) {
 }
 
 function runOnShow(name) {
+  if (HUB_ONLY_TABS[name] && !onHubSite) return; // not on build.novacura.com: the tab shows its note only
   if (name === "quick-reports" && !qrLoadedOnce) refreshQuickReports();
   if (name === "quick-reports") qruOnShow();
   if (name === "custom-lus" && !clLoadedOnce) refreshCustomLus();
@@ -277,4 +282,35 @@ function applySplit() {
     };
     bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", up); bar.addEventListener("pointercancel", up);
   });
+}
+
+// Hub-only tabs (HUB_ONLY_TABS): follow the address of the tab this panel belongs to.
+{
+  const isHub = (url) => { try { return new URL(url).hostname === "build.novacura.com"; } catch { return false; } };
+  function applyHubSite(on) {
+    const changed = on !== onHubSite;
+    onHubSite = on;
+    for (const [tab, why] of Object.entries(HUB_ONLY_TABS)) {
+      const btn = document.getElementById(`tab-${tab}`), panel = document.getElementById(`panel-${tab}`), split = document.getElementById(`split-${tab}`);
+      btn.disabled = !on;
+      btn.title = on ? "" : `${why}: open build.novacura.com in this tab to use it.`;
+      if (split) split.disabled = !on;
+      let note = panel.querySelector(":scope > .site-off-note");
+      if (!note) {
+        note = document.createElement("p");
+        note.className = "site-off-note";
+        note.textContent = `${why}, so it works only on build.novacura.com. Open build.novacura.com in this tab to use it.`;
+        panel.prepend(note);
+      }
+      panel.classList.toggle("site-off", !on);
+      if (!changed || panel.hidden) continue;
+      if (on) runOnShow(tab); // the open tab starts working without being clicked again
+      else if (tab === "step-pin") spOnHide();
+    }
+  }
+  chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+    if (!tab) return;
+    applyHubSite(isHub(tab.url || tab.pendingUrl));
+    chrome.tabs.onUpdated.addListener((id, change) => { if (id === tab.id && change.url) applyHubSite(isHub(change.url)); });
+  }, () => {});
 }

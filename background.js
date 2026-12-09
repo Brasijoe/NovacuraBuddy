@@ -268,35 +268,18 @@ async function refreshDesignerTabState() {
   await persistDesignerTabState();
 }
 
-/* The sites Buddy works on: the Flow Designer and Hub (build.novacura.com), the Flow web client (app.novacura.com),
-   the IFS Cloud instances added in Settings, any other IFS Cloud page (…/main/ifsapplications/…, so a new instance can be
-   added from it) and Buddy's own pages. As in the Flow Analysis extension, the side panel is switched on per tab, only on
-   these sites: on any other tab the toolbar button is disabled (Chrome shows it grey) and the panel is switched off there, so
-   Chrome hides it on that tab and shows it again, as it was, when the user comes back to the tab. */
-const BUDDY_HOSTS = new Set(["build.novacura.com", "app.novacura.com"]);
-async function isBuddySite(url) {
-  let u;
-  try { u = new URL(url || ""); } catch { return false; }
-  if (u.protocol === "chrome-extension:") return u.host === chrome.runtime.id;
-  if (u.protocol !== "https:" && u.protocol !== "http:") return false;
-  if (BUDDY_HOSTS.has(u.hostname) || u.pathname.startsWith("/main/ifsapplications/")) return true;
-  return !!IfsInstances.findInstanceForHost(await instanceStore.listInstances().catch(() => []), u.hostname);
-}
-async function refreshActionForTab(tab) {
+/* Buddy can be opened on any site (its features also read API and metadata pages on other hosts). As in the Flow Analysis
+   extension, the side panel is per tab: it shows only in the tab where it was opened with the toolbar button, Chrome hides it
+   on the other tabs and shows it again, as it was, when the user comes back to that tab. */
+function enablePanelForTab(tab) {
   if (!tab || tab.id == null || tab.id < 0) return;
-  const on = await isBuddySite(tab.url || tab.pendingUrl);
-  (on ? chrome.action.enable(tab.id) : chrome.action.disable(tab.id)).catch(() => {});
-  chrome.sidePanel.setOptions(on ? { tabId: tab.id, path: "sidepanel.html", enabled: true } : { tabId: tab.id, enabled: false }).catch(() => {});
+  chrome.sidePanel.setOptions({ tabId: tab.id, path: "sidepanel.html", enabled: true }).catch(() => {});
 }
-async function refreshActionForAllTabs() {
-  for (const t of await chrome.tabs.query({}).catch(() => [])) await refreshActionForTab(t);
-}
-chrome.tabs.onActivated.addListener(({ tabId }) => chrome.tabs.get(tabId).then(refreshActionForTab, () => {}));
-chrome.tabs.onUpdated.addListener((tabId, change, tab) => refreshActionForTab(tab));
-chrome.tabs.onCreated.addListener(refreshActionForTab);
-chrome.sidePanel.setOptions({ enabled: false }).catch(() => {}); // no panel by default; Buddy's sites switch it on for their tabs
-chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && changes.ifsInstances) refreshActionForAllTabs(); });
-refreshActionForAllTabs();
+chrome.tabs.onUpdated.addListener((id, change, tab) => enablePanelForTab(tab));
+chrome.tabs.onCreated.addListener(enablePanelForTab);
+chrome.tabs.onActivated.addListener(({ tabId }) => chrome.tabs.get(tabId).then(enablePanelForTab, () => {}));
+chrome.sidePanel.setOptions({ enabled: false }).catch(() => {}); // no window-wide panel: each tab has its own
+chrome.tabs.query({}).then((tabs) => tabs.forEach(enablePanelForTab), () => {});
 
 chrome.tabs.onActivated.addListener(() => refreshDesignerTabState());
 chrome.tabs.onUpdated.addListener(() => refreshDesignerTabState());
