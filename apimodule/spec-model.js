@@ -101,6 +101,9 @@
     for (const [pathKey, rawItem] of Object.entries(doc.paths || {})) {
       const item = deref(rawItem);
       const pathParams = (item.parameters || []).map(deref);
+      // OpenAPI 3.2: the QUERY method and additionalOperations have no Flow HTTP helper, so skip them visibly.
+      const skipped = [item.query ? "QUERY" : null, ...Object.keys(item.additionalOperations || {}).map((m) => m.toUpperCase())].filter(Boolean);
+      if (skipped.length) warnings.push(`${skipped.join(", ")} ${pathKey}: HTTP method not supported by Flow modules (skipped).`);
       for (const method of METHODS) {
         const op = item[method];
         if (!op) continue;

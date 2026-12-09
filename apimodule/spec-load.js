@@ -33,12 +33,12 @@
   }
 
   function detectSpecVersion(doc) {
-    if (doc && typeof doc.openapi === "string" && /^3\.[01]\./.test(doc.openapi)) {
+    if (doc && typeof doc.openapi === "string" && /^3\.[012]\./.test(doc.openapi)) {
       return { kind: "oas3", version: doc.openapi };
     }
     if (doc && String(doc.swagger) === "2.0") return { kind: "swagger2", version: "2.0" };
     if (doc && typeof doc.openapi === "string") {
-      throw new Error(`OpenAPI ${doc.openapi} is not supported (3.0 and 3.1 are).`);
+      throw new Error(`OpenAPI ${doc.openapi} is not supported (3.0, 3.1 and 3.2 are).`);
     }
     if (doc && doc.swagger) throw new Error(`Swagger ${doc.swagger} is not supported (2.0 is).`);
     if (doc && doc.info && doc.item) throw new Error("This is a Postman collection. Only OpenAPI 3.x and Swagger 2.0 are supported.");

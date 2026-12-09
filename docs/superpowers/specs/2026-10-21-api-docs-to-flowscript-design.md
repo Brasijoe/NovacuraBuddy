@@ -30,7 +30,7 @@ Success looks like:
 
 | Topic | Decision |
 |---|---|
-| Formats | OpenAPI 3.0 / 3.1 and Swagger 2.0. Swagger 2.0 is normalized to OpenAPI 3 first, so there is one generator. Postman, HAR, RAML, API Blueprint, HTML/PDF docs: out of scope. |
+| Formats | OpenAPI 3.0 / 3.1 / 3.2 and Swagger 2.0. Swagger 2.0 is normalized to OpenAPI 3 first, so there is one generator. Postman, HAR, RAML, API Blueprint, HTML/PDF docs: out of scope. |
 | Input | URL of the active browser tab, typed URL, file upload (`.json`, `.yaml`, `.yml`), paste. |
 | Auth + base URL | Not in the module. Both live in the Flow connector. The module only carries the base *path* (see 5.1). |
 | Operation picker | Every operation listed, all ticked by default, with a tick/untick-all toggle (plus per-tag toggles). |
