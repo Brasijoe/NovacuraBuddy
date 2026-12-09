@@ -1032,3 +1032,8 @@ body.split-drag [role="tabpanel"] { pointer-events: none; }
 
 #faResult .unused > summary, #faResult .leaf.unused { opacity: .55; }
 #faResult details.unused { background: rgba(128, 128, 128, 0.08); border-radius: 4px; }
+/* Hub-only tabs (sidepanel.js HUB_ONLY_TABS) when this panel's tab is not build.novacura.com */
+.tab-item:disabled { opacity: .45; cursor: default; }
+.site-off-note { display: none; margin: 12px 0; font-size: 13px; color: var(--neutral); }
+.site-off > .site-off-note { display: block; }
+.site-off > :not(.site-off-note) { display: none !important; }
