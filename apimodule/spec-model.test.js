@@ -83,3 +83,9 @@ test("listShape recognises bare arrays and the usual wrapper objects", () => {
   assert.equal(listShape({ type: "object", properties: { id: { type: "integer" } } }, deref), null);
   assert.equal(listShape(null, deref), null);
 });
+
+test("OpenAPI 3.2 QUERY and additionalOperations are skipped with a warning", () => {
+  const m = buildModel({ openapi: "3.2.0", info: { title: "t", version: "1" }, paths: { "/a": { get: { responses: { 200: { description: "ok" } } }, query: { responses: {} }, additionalOperations: { COPY: { responses: {} } } } } });
+  assert.equal(m.operations.length, 1);
+  assert.ok(m.warnings.some((w) => /QUERY, COPY \/a/.test(w)));
+});

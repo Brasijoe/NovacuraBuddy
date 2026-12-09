@@ -24,6 +24,8 @@ test("parseSpecText explains empty input, broken JSON and HTML pages", () => {
 test("detectSpecVersion accepts OpenAPI 3.0/3.1 and Swagger 2.0 only", () => {
   assert.deepEqual(detectSpecVersion({ openapi: "3.0.3" }), { kind: "oas3", version: "3.0.3" });
   assert.deepEqual(detectSpecVersion({ openapi: "3.1.0" }), { kind: "oas3", version: "3.1.0" });
+  assert.deepEqual(detectSpecVersion({ openapi: "3.2.0" }), { kind: "oas3", version: "3.2.0" });
+  assert.throws(() => detectSpecVersion({ openapi: "3.3.0" }), /not supported/);
   assert.deepEqual(detectSpecVersion({ swagger: "2.0" }), { kind: "swagger2", version: "2.0" });
   assert.throws(() => detectSpecVersion({ openapi: "4.0.0" }), /4\.0\.0 is not supported/);
   assert.throws(() => detectSpecVersion({ swagger: "1.2" }), /1\.2 is not supported/);
