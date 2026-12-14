@@ -4,6 +4,7 @@
  * first use); this panel only drives it. Flows are saved, not committed (see the service header). */
 
 let cmService = null;
+let cmSource = null; // { name, bytes } of the loaded Classic file (copied into the AI handoff folder)
 let cmDecoded = null; // { flows, summaries, dependencyOrder, ... }
 let cmRest = null;
 let cmUserId = "";
@@ -443,7 +444,9 @@ cmEl("cmFile").addEventListener("change", async () => {
   try {
     const svc = await cmLoadService();
     const instances = (await send({ type: "LIST_INSTANCES" })).instances || [];
-    cmDecoded = await svc.decodeArchive(new Uint8Array(await file.arrayBuffer()), instances.map((i) => ({ id: i.baseUrl, name: i.name, baseUrl: i.baseUrl })));
+    const cmBytes = new Uint8Array(await file.arrayBuffer());
+    cmSource = { name: file.name, bytes: cmBytes };
+    cmDecoded = await svc.decodeArchive(cmBytes, instances.map((i) => ({ id: i.baseUrl, name: i.name, baseUrl: i.baseUrl })));
     cmRenderFlows();
     const matched = cmDecoded.summaries.map((s) => s.autoMatchedInstanceId).find(Boolean);
     if (matched) cmEl("cmInstance").value = matched;
@@ -589,6 +592,7 @@ cmEl("cmRunBtn").addEventListener("click", async () => {
     let ifs = null;
     const connectorMapping = cmCurrentMapping(false);
     await cmSaveMapping();
+    const handoffFlows = [];
     const included = {}; // Classic version id -> pushed { name, assetId, assetVersion }
     const ctx = { rest: cmRest, userId: cmUserId, get ifs() { return ifs; } };
     for (const flow of cmSelectedFlows()) {
@@ -610,9 +614,19 @@ cmEl("cmRunBtn").addEventListener("click", async () => {
         else if (pushed.updated) row.detail(["Existing asset overwritten (saved, not committed). Reload the flow in the Designer and commit it there to make it a new version."]);
         row.summary(emitted);
         row.warnings(emitted.warnings);
+        handoffFlows.push({ name: flow.name, itemId: pushed.itemId, stubs: cmService.collectStubs(flow, emitted), warnings: emitted.warnings });
       } catch (e) {
         row.status("Failed", "warn");
         row.detail([e.message]);
+      }
+    }
+    if (handoffFlows.some((f) => f.stubs.length)) {
+      try {
+        const folder = await cmWriteHandoff(cmService.buildHandoff({ sourceName: cmSource && cmSource.name, flows: handoffFlows }), cmSource);
+        const open = handoffFlows.reduce((n, f) => n + f.stubs.length, 0);
+        cmHint(folder ? `${open} open step${open === 1 ? "" : "s"} written to the AI handoff folder "${folder}".` : `${open} step${open === 1 ? "" : "s"} could not be migrated. Set an AI handoff folder to hand them to Claude Code.`);
+      } catch (e) {
+        showError(`AI handoff folder: ${e.message}`, true);
       }
     }
   } catch (e) {
@@ -622,3 +636,56 @@ cmEl("cmRunBtn").addEventListener("click", async () => {
     cmUpdateRun();
   }
 });
+
+
+/* --- AI handoff folder (File System Access; the folder handle is kept in IndexedDB) --- */
+
+const CM_HANDOFF_DB = "nb-handoff";
+function cmHandoffDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(CM_HANDOFF_DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("kv");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function cmHandoffGet() {
+  const db = await cmHandoffDb();
+  return new Promise((resolve) => { const r = db.transaction("kv").objectStore("kv").get("dir"); r.onsuccess = () => resolve(r.result || null); r.onerror = () => resolve(null); });
+}
+async function cmHandoffSet(handle) {
+  const db = await cmHandoffDb();
+  return new Promise((resolve) => { const t = db.transaction("kv", "readwrite"); t.objectStore("kv").put(handle, "dir"); t.oncomplete = () => resolve(); });
+}
+async function cmHandoffLabel() {
+  const handle = await cmHandoffGet();
+  cmEl("cmHandoffBtn").textContent = handle ? `AI handoff folder: ${handle.name}` : "AI handoff folder: not set";
+}
+cmEl("cmHandoffBtn").addEventListener("click", async () => {
+  try {
+    const handle = await window.showDirectoryPicker({ id: "nb-handoff", mode: "readwrite" });
+    await cmHandoffSet(handle);
+    await cmHandoffLabel();
+  } catch (e) {
+    if (e.name !== "AbortError") showError(`Could not set the folder: ${e.message}`, true);
+  }
+});
+cmHandoffLabel();
+
+/** Writes the handoff files; returns the folder name or null when no folder is set / access was not given. */
+async function cmWriteHandoff(files, source) {
+  const root = await cmHandoffGet();
+  if (!root) return null;
+  if ((await root.queryPermission({ mode: "readwrite" })) !== "granted" && (await root.requestPermission({ mode: "readwrite" })) !== "granted") return null;
+  const put = async (path, data) => {
+    const parts = path.split("/");
+    let dir = root;
+    for (const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part, { create: true });
+    const w = await (await dir.getFileHandle(parts[parts.length - 1], { create: true })).createWritable();
+    await w.write(data);
+    await w.close();
+  };
+  for (const f of files) await put(f.path, f.content);
+  if (source) await put(`source/${source.name.replace(/[^\w.-]+/g, "_")}`, source.bytes);
+  return root.name;
+}
