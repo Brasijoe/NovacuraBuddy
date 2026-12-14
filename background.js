@@ -12,6 +12,7 @@ importScripts(
   "lib/flow-designer-tab.js",
   "lib/flow-analysis/hub-context.js",
   "lib/module-merge.js",
+  "lib/module-batch.js",
   "lib/flow-modules.js",
   "lib/flow-transfer.js",
   "lib/flow-designer-data.js",
@@ -374,7 +375,7 @@ async function handleCreateModule({ baseUrl, projectionName, masterPassword }) {
   log("Codegen inputs ready (csdl", inputs.csdl.length, "bytes, openApiJson", inputs.openApiJson.length, "bytes) — calling Connect's code-gen API...");
   const code = await FlowModules.generateModuleCode({
     flowFetch, csdlXml: inputs.csdl, openApiJson: inputs.openApiJson,
-    codeGenSubPath: inputs.codeGenSubPath, importSourcePath: inputs.projectionSubPath
+    codeGenSubPath: inputs.codeGenSubPath, importSourcePath: inputs.projectionSubPath, withBatch: true
   });
   log("Generated FlowScript source (", code.length, "bytes) — finding or creating the module asset...");
   // IFS's own spelling of the name (callers may pass any case, e.g. QuickReport<id> from Quick Reports).
@@ -975,7 +976,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
               const inputs = await ProjectionSearch.fetchProjectionCodegenInputs(message.baseUrl, ifsToken, projectionName);
               return FlowModules.generateModuleCode({
                 flowFetch, csdlXml: inputs.csdl, openApiJson: inputs.openApiJson,
-                codeGenSubPath: inputs.codeGenSubPath, importSourcePath: inputs.projectionSubPath
+                codeGenSubPath: inputs.codeGenSubPath, importSourcePath: inputs.projectionSubPath, withBatch: true
               });
             };
           }
@@ -1375,7 +1376,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           }
           const code = await FlowModules.generateModuleCode({
             flowFetch: boundFlowFetch(), csdlXml: inputs.csdl, openApiJson: inputs.openApiJson,
-            codeGenSubPath: inputs.codeGenSubPath, importSourcePath: inputs.projectionSubPath
+            codeGenSubPath: inputs.codeGenSubPath, importSourcePath: inputs.projectionSubPath, withBatch: true
           });
           return sendResponse({ ok: true, code });
         }
