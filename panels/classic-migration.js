@@ -176,6 +176,7 @@ function cmRenderFlows() {
     box.append(row);
   }
   if (cmDecoded.cyclic.length) box.append(ftChip(`${cmDecoded.cyclic.length} flows include each other in a cycle`, "warn"));
+  if ((cmDecoded.substitutions || []).length) box.append(ftChip(`${cmDecoded.substitutions.length} missing flow versions replaced`, "info", cmDecoded.substitutions.map((x) => `${x.labels.join("/")} (${x.missing.slice(0, 8)}) → ${x.targetName}${x.ambiguous ? " (best of several)" : ""}`).join("; ") + ". The file lacks these versions, so the flow with the same start parameters is used. Each use is listed as a warning."));
   if (cmDecoded.unresolvedReferences.length) box.append(ftChip(`${cmDecoded.unresolvedReferences.length} included flows are not in the file`, "warn", "Their steps become unresolved markers you fix in the Designer."));
 }
 
@@ -600,6 +601,8 @@ cmEl("cmRunBtn").addEventListener("click", async () => {
         const kind = (cmDecoded.summaries.find((s) => s.versionIdentifier === flow.versionIdentifier) || {}).assetKind || "component";
         const pushed = await svc.pushFlow(ctx, { orgId, packageId, name: flow.name, kind }, emitted, { updateExisting: cmEl("cmExisting").value !== "new", commit: cmEl("cmExisting").value === "update-commit" });
         included[flow.versionIdentifier] = { name: flow.name, assetId: pushed.itemId, assetVersion: pushed.assetVersion, parameterTypeExpression: emitted.startParametersExpression || "{}", resultTypeExpression: emitted.resultTypeExpression || "{}" };
+        // references to versions the file lacks use the flow with the same start parameters
+        for (const sub of cmDecoded.substitutions || []) if (sub.target === flow.versionIdentifier) included[sub.missing] = { ...included[flow.versionIdentifier], substitutedFor: sub.missing };
         const blockers = cmService.groupWarningsBySeverity(emitted.warnings).blockers.length;
         const verb = pushed.committed ? "Overwritten and committed" : pushed.updated ? (pushed.unchanged ? "Already up to date" : "Overwritten") : "Saved";
         row.status(blockers ? `${verb}, ${blockers} need${blockers === 1 ? "s" : ""} attention` : emitted.warnings.length ? `${verb}, ${emitted.warnings.length} FYI` : verb, blockers ? "warn" : "ok");
