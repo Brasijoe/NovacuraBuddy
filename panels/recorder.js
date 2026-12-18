@@ -9,7 +9,12 @@ function updateRecorderStatus() {
     const txt = document.getElementById("recStatusText");
     if (res.recording) {
       bar.className = "status-bar recording";
-      txt.textContent = `Recording (${res.callCount} calls captured)`;
+      const extra = [`${res.attachedTabs || 0} tab${res.attachedTabs === 1 ? "" : "s"} attached`];
+      if (res.inflight) extra.push(`${res.inflight} in flight`);
+      txt.textContent = `Recording (${res.callCount} calls captured, ${extra.join(", ")})`;
+      // Anything that could hide calls (tab not attachable, debugger detached) is shown, never silent.
+      txt.title = (res.warnings || []).join("\n");
+      if (res.warnings && res.warnings.length) txt.textContent += ` ⚠ ${res.warnings.length} warning${res.warnings.length === 1 ? "" : "s"} (hover)`;
     } else {
       bar.className = "status-bar";
       if (!txt.textContent.startsWith("Saved")) txt.textContent = "Ready to record";
