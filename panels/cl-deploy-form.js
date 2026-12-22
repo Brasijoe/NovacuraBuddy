@@ -73,11 +73,12 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
   const results = document.createElement("ul");
   results.className = "cl-results";
 
+  let resetCheck = () => {}; // set below, once the permission check section exists
   const picker = renderPermissionPicker(container, {
     send,
     onError,
     emptySetsText: "No customer permission sets on this instance — the LU deploys without grants.",
-    onChange: (ready) => { deployBtn.disabled = deploying || !ready; results.innerHTML = ""; }
+    onChange: (ready) => { deployBtn.disabled = deploying || !ready; results.innerHTML = ""; if (!ready) resetCheck(); }
   });
   // Import-mode options: skip LUs that already match IFS, or only update the Flow module (no LU is touched).
   const optionsBox = document.createElement("div");
@@ -104,7 +105,67 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     deployBtn.textContent = moduleOnlyOpt.input.checked ? "Update module" : "Deploy";
   };
   optionsBox.append(onlyChangedOpt.label, moduleOnlyOpt.label, moduleOnlyWarning);
-  container.append(optionsBox, moduleBox, actions, results);
+  // Permission check: every REST call the LU generator makes against the instance, compared with the
+  // permissions of the IAM client user the extension signs in as (the same compare/apply as the Permission Check tab).
+  const checkBox = document.createElement("div");
+  checkBox.className = "cl-module";
+  const checkHead = document.createElement("div");
+  checkHead.className = "section-head";
+  checkHead.append("Required permissions");
+  const checkTip = document.createElement("span");
+  checkTip.className = "info-tip";
+  checkTip.dataset.tip = "Checks that the IAM client user this extension signs in to the instance with may use every projection the LU generator calls (EntityConfigHandling, PermissionSetHandling, ProjectionExplorer and the LU's own projection when rows or a module are used). Missing grants can be added to a permission set from here.";
+  checkHead.appendChild(checkTip);
+  const checkUser = document.createElement("input");
+  checkUser.type = "text";
+  checkUser.placeholder = "IAM client user (detected on check)";
+  checkUser.autocomplete = "off";
+  const checkUsers = document.createElement("datalist");
+  checkUsers.id = `clCheckUsers${Math.random().toString(36).slice(2, 8)}`;
+  checkUser.setAttribute("list", checkUsers.id);
+  const checkBtn = document.createElement("button");
+  checkBtn.textContent = "Check required permissions";
+  const checkHint = document.createElement("p");
+  checkHint.className = "lu-note";
+  checkHint.hidden = true;
+  const checkOut = document.createElement("div");
+  checkOut.hidden = true;
+  const setCheckHint = (text) => { checkHint.textContent = text || ""; checkHint.hidden = !text; };
+  checkBox.append(checkHead, checkUser, checkUsers, checkBtn, checkHint, checkOut);
+  const pcCompare = createPcCompare({ out: checkOut, send, hint: setCheckHint });
+  let detected = null; // { baseUrl, user } of the last detection
+  checkBtn.onclick = async () => {
+    const baseUrl = picker.baseUrl();
+    if (!baseUrl) return setCheckHint("Choose an IFS instance first.");
+    const origin = new URL(baseUrl).origin;
+    // Must run inside the click's user gesture, before any other await.
+    const allowed = await new Promise((resolve) => chrome.permissions.request({ origins: [origin + "/*"] }, resolve));
+    if (!allowed) return setCheckHint(`Permission for ${origin} was not granted.`);
+    checkBtn.disabled = true;
+    try {
+      if (!detected || detected.baseUrl !== baseUrl) {
+        setCheckHint("Finding the IAM client user…");
+        const who = await send({ type: "CL_IAM_USER", baseUrl, masterPassword: "" });
+        if (!who.ok) return setCheckHint(explainLocked(who));
+        checkUsers.innerHTML = "";
+        for (const u of who.users) checkUsers.append(new Option(u.name === u.id ? u.id : `${u.id} — ${u.name}`, u.id));
+        detected = { baseUrl, user: who.user };
+        if (who.user) checkUser.value = who.user;
+        else { checkUser.value = ""; return setCheckHint(`Could not tell which IFS user the client "${who.clientId || ""}" runs as (tried: ${who.candidates.join(", ") || "nothing"}). Enter the user and check again.`); }
+      }
+      const user = checkUser.value.trim();
+      if (!user) return setCheckHint("Enter the IFS user of the IAM client.");
+      const module = chosenModule();
+      const lus = getLus(); // null while the form is incomplete: then only the LU-independent calls are checked
+      clearError(true);
+      const required = LuPermissions.requiredProjections({ lus: lus || [], permissionSetIds: picker.selectedIds(), withModule: !!(module && !module.error) });
+      await pcCompare.run({ baseUrl, required, user, fromClick: false });
+    } finally {
+      checkBtn.disabled = false;
+    }
+  };
+  resetCheck = () => { detected = null; checkOut.hidden = true; checkOut.innerHTML = ""; setCheckHint(""); };
+  container.append(optionsBox, moduleBox, checkBox, actions, results);
 
   function summary(outcome) {
     if (outcome.unchanged) return "already up to date, skipped";
