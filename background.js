@@ -1138,7 +1138,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         case "PC_COMPARE": { // permission check: required projections against a user's or permission sets' grants (read-only)
           const client = IfsClient.forInstance({ instanceStore, baseUrl: message.baseUrl, masterKey: await masterKey() });
-          const sets = await IfsPermissions.entitySets(client);
+          const sets = await IfsClient.step("Read PermissionSetHandling metadata", () => IfsPermissions.entitySets(client));
           const grants = message.user ? await IfsPermissions.userProjections(client, sets, message.user)
             : await IfsPermissions.permissionSetProjections(client, sets, message.roles || []);
           // The permission sets a projection may be put into: the user's own customer sets, or the chosen ones.
@@ -1164,7 +1164,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           }
           const rows = [];
           let warning = null;
-          const ifsToken = await instanceStore.getIfsAuthToken(message.baseUrl, await masterKey());
+          const ifsToken = await IfsClient.step("Get IFS access token", async () => instanceStore.getIfsAuthToken(message.baseUrl, await masterKey()));
           for (const r of message.required) {
             // A projection IFS does not know cannot be granted (name typo, other IFS version, removed).
             let found = true;
