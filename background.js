@@ -1194,8 +1194,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         case "PC_APPLY": { // permission check: the changes the user confirmed in the panel (writes to IFS)
           const valid = Array.isArray(message.changes) && message.changes.length > 0 && message.changes.every((c) =>
-            ["grant", "revoke", "assign"].includes(c.type) && typeof c.role === "string" && c.role &&
-            (c.type === "assign" ? typeof c.user === "string" && c.user : typeof c.projection === "string" && c.projection));
+            ["grant", "revoke", "assign", "grantsys"].includes(c.type) && typeof c.role === "string" && c.role &&
+            (c.type === "assign" ? typeof c.user === "string" && c.user : c.type === "grantsys" ? typeof c.privilege === "string" && c.privilege : typeof c.projection === "string" && c.projection));
           if (!valid) return sendResponse({ ok: false, error: "No valid changes to apply — nothing was changed." });
           log("PC_APPLY:", message.changes.length, "change(s) on", message.baseUrl);
           const client = IfsClient.forInstance({ instanceStore, baseUrl: message.baseUrl, masterKey: await masterKey() });

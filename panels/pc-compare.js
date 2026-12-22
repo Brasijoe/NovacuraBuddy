@@ -59,7 +59,7 @@ function createPcCompare({ out, send, hint, onResult }) {
   }
 
   function pcShowMapping(response) {
-    pcMap = { rows: response.rows, assignable: response.assignable, user: response.user, selected: new Map(response.rows.map((r) => [r.projection, new Set(r.current)])), give: new Map(response.rows.map((r) => [r.projection, new Set()])) };
+    pcMap = { rows: response.rows, assignable: response.assignable, user: response.user, selected: new Map(response.rows.map((r) => [r.projection, new Set(r.current)])), give: new Map(response.rows.map((r) => [r.projection, new Set()])), sysGive: new Map(response.rows.map((r) => [r.projection, new Set()])) };
     if (response.warning) hint(response.warning);
     out.hidden = false;
     out.innerHTML = "";
@@ -122,7 +122,7 @@ function createPcCompare({ out, send, hint, onResult }) {
     if (systemRows.length) {
       const h = document.createElement("h4");
       h.textContent = `System privileges (${systemRows.length})`;
-      h.title = "Granted in IFS on the permission set's System Privileges tab; they cannot be added from here";
+      h.title = "Granted on a permission set's System Privileges tab; pick the permission set to grant it to";
       out.appendChild(h);
       for (const r of systemRows) {
         const ok = r.state === "system-granted";
@@ -132,10 +132,15 @@ function createPcCompare({ out, send, hint, onResult }) {
         const note = document.createElement("div");
         note.className = "pc-sub";
         note.textContent = ok ? `needed for: ${r.via.join(", ")}` : r.state === "system-missing"
-          ? `missing for this user. Add it to one of the user's permission sets in IFS (System Privileges). Needed for: ${r.via.join(", ")}${r.detail ? ` · ${r.detail}` : ""}`
+          ? `missing for this user. Pick a permission set below to grant it to. Needed for: ${r.via.join(", ")}${r.detail ? ` · ${r.detail}` : ""}`
           : `could not be checked (${r.detail || "unknown"}). Needed for: ${r.via.join(", ")}`;
         p.appendChild(note);
         out.appendChild(p);
+        if (r.state === "system-missing" && response.assignable.length) {
+          const dd = pcDropdown(r, response.assignable, pcRenderPreview.bind(null, preview), "sysGive", "permission set(s) to grant it to");
+          dd.classList.add("pc-dd-give");
+          out.appendChild(dd);
+        }
       }
     }
     section("Not granted", "Missing, or granted read-only while the flow writes", open);
@@ -155,7 +160,11 @@ function createPcCompare({ out, send, hint, onResult }) {
   function pcBuildPlan() {
     const plan = [];
     for (const row of pcMap.rows) {
-      if (row.state === "notfound" || row.system) continue;
+      if (row.system) {
+        for (const role of pcMap.sysGive.get(row.projection) || []) plan.push({ type: "grantsys", privilege: row.projection, role });
+        continue;
+      }
+      if (row.state === "notfound") continue;
       const now = new Set(row.current), want = pcMap.selected.get(row.projection);
       for (const role of want) if (!now.has(role)) plan.push({ type: "grant", projection: row.projection, role, access: row.access });
       for (const role of now) if (!want.has(role)) plan.push({ type: "revoke", projection: row.projection, role });
@@ -171,8 +180,8 @@ function createPcCompare({ out, send, hint, onResult }) {
     box.innerHTML = "";
     pcPlan = pcBuildPlan();
     const label = (c) => c.type === "grant" ? `Grant ${c.projection} to ${c.role}`
-      : c.type === "revoke" ? `Remove ${c.projection} from ${c.role}` : `Give permission set ${c.role} to user ${c.user}`;
-    const groups = [["Grants", pcPlan.filter((c) => c.type === "grant")], ["Removals", pcPlan.filter((c) => c.type === "revoke")], ["Permission sets for the user", pcPlan.filter((c) => c.type === "assign")]];
+      : c.type === "revoke" ? `Remove ${c.projection} from ${c.role}` : c.type === "grantsys" ? `Grant system privilege ${c.privilege} to permission set ${c.role}` : `Give permission set ${c.role} to user ${c.user}`;
+    const groups = [["Grants", pcPlan.filter((c) => c.type === "grant")], ["Removals", pcPlan.filter((c) => c.type === "revoke")], ["System privileges", pcPlan.filter((c) => c.type === "grantsys")], ["Permission sets for the user", pcPlan.filter((c) => c.type === "assign")]];
     const resultOf = new Map((results || []).map((r) => [r.change, r]));
     for (const [title, list] of groups) {
       if (!list.length) continue;
@@ -208,7 +217,7 @@ function createPcCompare({ out, send, hint, onResult }) {
       const response = await run({ ...last, fromClick: false });
       if (!response || !response.rows) return;
       const rowOf = new Map(response.rows.map((r) => [r.projection, r]));
-      const settled = changes.every((c) => c.type === "assign" || !rowOf.get(c.projection)
+      const settled = changes.every((c) => c.type === "assign" || c.type === "grantsys" || !rowOf.get(c.projection)
         || (c.type === "grant" ? rowOf.get(c.projection).current.includes(c.role) : !rowOf.get(c.projection).current.includes(c.role)));
       if (settled) return hint(`Applied ${changes.length} change(s); the check below shows the new state.`);
     }
