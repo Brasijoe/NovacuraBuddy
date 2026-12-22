@@ -63,10 +63,12 @@ function createPcCompare({ out, send, hint, onResult }) {
     if (response.warning) hint(response.warning);
     out.hidden = false;
     out.innerHTML = "";
-    const open = response.rows.filter((r) => r.state === "missing" || r.state === "low");
-    const notFound = response.rows.filter((r) => r.state === "notfound");
-    const done = response.rows.filter((r) => r.state === "ok");
-    const countable = response.rows.length - notFound.length;
+    const systemRows = response.rows.filter((r) => r.system);
+    const projRows = response.rows.filter((r) => !r.system);
+    const open = projRows.filter((r) => r.state === "missing" || r.state === "low");
+    const notFound = projRows.filter((r) => r.state === "notfound");
+    const done = projRows.filter((r) => r.state === "ok");
+    const countable = projRows.length - notFound.length;
     const head = document.createElement("p");
     head.className = "list-count";
     head.textContent = open.length
@@ -117,6 +119,25 @@ function createPcCompare({ out, send, hint, onResult }) {
       }
       out.appendChild(grid);
     };
+    if (systemRows.length) {
+      const h = document.createElement("h4");
+      h.textContent = `System privileges (${systemRows.length})`;
+      h.title = "Granted in IFS on the permission set's System Privileges tab; they cannot be added from here";
+      out.appendChild(h);
+      for (const r of systemRows) {
+        const ok = r.state === "system-granted";
+        const p = document.createElement("div");
+        p.className = "pc-proj" + (ok ? "" : r.state === "system-missing" ? " pc-missing" : "");
+        p.textContent = `${ok ? "✓ " : r.state === "system-missing" ? "✗ " : "? "}${r.projection}`;
+        const note = document.createElement("div");
+        note.className = "pc-sub";
+        note.textContent = ok ? `needed for: ${r.via.join(", ")}` : r.state === "system-missing"
+          ? `missing for this user. Add it to one of the user's permission sets in IFS (System Privileges). Needed for: ${r.via.join(", ")}${r.detail ? ` · ${r.detail}` : ""}`
+          : `could not be checked (${r.detail || "unknown"}). Needed for: ${r.via.join(", ")}`;
+        p.appendChild(note);
+        out.appendChild(p);
+      }
+    }
     section("Not granted", "Missing, or granted read-only while the flow writes", open);
     section("Not found in IFS", "These projections do not exist on the selected instance (typo, other IFS version, removed, or created by the deploy itself), so nothing can be granted", notFound);
     section("Already granted", "Pre-selected are the permission sets that grant the projection now; untick to remove a grant", done);
@@ -134,7 +155,7 @@ function createPcCompare({ out, send, hint, onResult }) {
   function pcBuildPlan() {
     const plan = [];
     for (const row of pcMap.rows) {
-      if (row.state === "notfound") continue;
+      if (row.state === "notfound" || row.system) continue;
       const now = new Set(row.current), want = pcMap.selected.get(row.projection);
       for (const role of want) if (!now.has(role)) plan.push({ type: "grant", projection: row.projection, role, access: row.access });
       for (const role of now) if (!want.has(role)) plan.push({ type: "revoke", projection: row.projection, role });

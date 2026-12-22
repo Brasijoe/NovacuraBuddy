@@ -1149,6 +1149,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             assignable = message.roles.map((id) => ({ id, name: names.get(id) || id }));
           }
           const allowed = new Set(assignable.map((p) => p.id));
+          const systemRows = message.required.filter((r) => r.system);
+          message = { ...message, required: message.required.filter((r) => !r.system) };
           const { missing } = PermissionCheck.compare(message.required, grants.map((g) => g.projection));
           const missingSet = new Set(missing.map((r) => r.projection));
           const lowSet = new Set(PermissionCheck.tooLow(message.required, grants).map((r) => r.projection));
@@ -1181,6 +1183,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
               others: all.filter((p) => !p.managed && !allowed.has(p.role)).map((p) => p.role), // customer sets that grant it but the user does not have
               via: viaOf.get(r.projection.toLowerCase()) || null
             });
+          }
+          for (const r of systemRows) {
+            let result;
+            try { result = await IfsPermissions.systemPrivilege(client, sets, { user: message.user, roles: message.roles }, r.projection); }
+            catch (e) { result = { state: "unknown", detail: e.message }; }
+            rows.push({ ...r, state: `system-${result.state}`, detail: result.detail, current: [], managed: [], others: [] });
           }
           return sendResponse({ ok: true, assignable, rows, warning, user: message.user || null });
         }
