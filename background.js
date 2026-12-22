@@ -1130,9 +1130,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const key = await masterKey();
           const client = IfsClient.forInstance({ instanceStore, baseUrl: message.baseUrl, masterKey: key });
           const instance = await instanceStore.getInstance(message.baseUrl);
-          const claims = LuPermissions.tokenClaims(await instanceStore.getIfsAuthToken(message.baseUrl, key));
+          const claims = LuPermissions.tokenClaims(await IfsClient.step("Get IFS access token", () => instanceStore.getIfsAuthToken(message.baseUrl, key)));
           const candidates = LuPermissions.userCandidates(claims, instance && instance.clientId);
-          const users = await IfsPermissions.listUsers(client, await IfsPermissions.entitySets(client));
+          const sets = await IfsClient.step("Read PermissionSetHandling metadata", () => IfsPermissions.entitySets(client));
+          const users = await IfsPermissions.listUsers(client, sets);
           return sendResponse({ ok: true, candidates, user: LuPermissions.matchUser(candidates, users), clientId: (instance && instance.clientId) || null, users });
         }
         case "PC_COMPARE": { // permission check: required projections against a user's or permission sets' grants (read-only)
