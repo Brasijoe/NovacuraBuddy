@@ -334,6 +334,7 @@ function importFile(file) {
       const text = String(reader.result);
       const rowsOf = FlowProperties.parseTableRows(text);
       blocks = FlowProperties.parseConnectProperties(text).map((lu) => block(lu, { source: lu.source, rows: rowsOf[lu.source] || [] }));
+      if (deployForm) deployForm.refresh();
       els.modeHint.textContent = `${blocks.length} Table propert${blocks.length === 1 ? "y" : "ies"} from ${file.name}. Imported LUs are not saved to the library.`;
       render();
     } catch (err) {

@@ -70,6 +70,9 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     actions.appendChild(closeBtn);
   }
   let deploying = false;
+  // Deploy is available whenever an instance is chosen and nothing runs. Not tied to the permission-set list
+  // loading, so no other action (check, import, reload of the list) can leave it stuck off.
+  const syncDeploy = () => { deployBtn.disabled = deploying || !picker.baseUrl(); };
   const results = document.createElement("ul");
   results.className = "cl-results";
 
@@ -78,7 +81,7 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     send,
     onError,
     emptySetsText: "No customer permission sets on this instance — the LU deploys without grants.",
-    onChange: (ready) => { deployBtn.disabled = deploying || !ready; results.innerHTML = ""; if (!ready) resetCheck(); }
+    onChange: (ready) => { syncDeploy(); results.innerHTML = ""; if (!ready) resetCheck(); }
   });
   // Import-mode options: skip LUs that already match IFS, or only update the Flow module (no LU is touched).
   const optionsBox = document.createElement("div");
@@ -135,6 +138,7 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
   const pcCompare = createPcCompare({ out: checkOut, send, hint: setCheckHint });
   let detected = null; // { baseUrl, user } of the last detection
   checkBtn.onclick = async () => {
+    syncDeploy();
     const baseUrl = picker.baseUrl();
     if (!baseUrl) return setCheckHint("Choose an IFS instance first.");
     const origin = new URL(baseUrl).origin;
@@ -162,6 +166,7 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
       await pcCompare.run({ baseUrl, required, user, fromClick: false });
     } finally {
       checkBtn.disabled = false;
+      syncDeploy();
     }
   };
   resetCheck = () => { detected = null; checkOut.hidden = true; checkOut.innerHTML = ""; setCheckHint(""); };
@@ -279,13 +284,13 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     }
     li.textContent = `⏳ Module ${label}: generating code for ${luNames.length} LU(s)…`;
     deploying = true;
-    deployBtn.disabled = true;
+    syncDeploy();
     let response;
     try {
       response = await send({ type: "CL_FLOW_PROPERTIES_MODULE", baseUrl, luNames, moduleName: requested, masterPassword: "" });
     } finally {
       deploying = false;
-      deployBtn.disabled = false;
+      syncDeploy();
     }
     if (!response.ok) {
       li.className = "banner banner-error";
@@ -339,11 +344,11 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     if (moduleOnly && !module) return onError("Choose the Flow module to update (or untick “Only update the Flow module”).");
     if (module) {
       deploying = true;
-      deployBtn.disabled = true;
+      syncDeploy();
       deployBtn.textContent = "Checking Flow…";
       const ready = await send({ type: "CL_FLOW_PROPERTIES_PREFLIGHT", moduleName: module.name === DEFAULT_MODULE ? undefined : module.name });
       deploying = false;
-      deployBtn.disabled = false;
+      syncDeploy();
       deployBtn.textContent = moduleOnly ? "Update module" : "Deploy";
       if (!ready.ok) return onError(explainLocked(ready));
     }
@@ -358,7 +363,7 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     };
     chrome.runtime.onMessage.addListener(onProgress);
     deploying = true;
-    deployBtn.disabled = true;
+    syncDeploy();
     deployBtn.textContent = "Deploying…";
     let response;
     try {
@@ -366,7 +371,7 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     } finally {
       chrome.runtime.onMessage.removeListener(onProgress);
       deploying = false;
-      deployBtn.disabled = false;
+      syncDeploy();
       deployBtn.textContent = "Deploy";
     }
     if (!response.ok) {
@@ -378,6 +383,8 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
   };
   /** Picks the existing module `name` (when the org has it) as the Flow module; applied as soon as the module list is known. */
   return {
+    /** Re-evaluates the Deploy button (the editor calls it after it changed the form). */
+    refresh: syncDeploy,
     /** Ticks or unticks "Only deploy LUs with changes" (ticked after Load Flow Properties; the user can untick it). */
     setOnlyChanged(on) {
       if (offerFlowPropertiesModule && !onlyChangedOpt.input.disabled) onlyChangedOpt.input.checked = !!on;
