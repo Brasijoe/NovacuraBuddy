@@ -1168,7 +1168,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           for (const r of message.required) {
             // A projection IFS does not know cannot be granted (name typo, other IFS version, removed).
             let found = true;
-            try { found = !!(await ProjectionSearch.queryProjectionMeta(message.baseUrl, ifsToken, r.projection)); } catch (e) { warning = warning || `Could not check whether ${r.projection} exists: ${e.message}`; }
+            // `known`: a projection the caller knows exists (the generator calls it); the explorer does not list every one (e.g. EntityConfigHandling).
+            if (!r.known) try { found = !!(await ProjectionSearch.queryProjectionMeta(message.baseUrl, ifsToken, r.projection)); } catch (e) { warning = warning || `Could not check whether ${r.projection} exists: ${e.message}`; }
             if (!found) { rows.push({ ...r, state: "notfound", current: [], managed: [], others: [], via: null }); continue; }
             let all = [];
             try { all = await IfsPermissions.permissionSetsGranting(client, sets, r.projection); } catch (e) { warning = warning || `Could not read which permission sets grant ${r.projection}: ${e.message}`; }
