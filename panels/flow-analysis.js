@@ -6,6 +6,7 @@
  *  - Versions: the open flow against every environment's deployed version, any older committed version or the unsaved
  *    changes, down to the changed steps and fields inside every changed asset (diff.js).
  *  - Export: the flow with everything it uses as a zip of JSON and FlowScript files (flow-export.js).
+ *  - Flow variables: on the Hub's Variables page, every variable with the applications and steps that use it (flow-variables.js).
  *  - Steps in the results open in the Designer, and other flows in a new tab that takes the results along (as in the extension).
  *
  * Everything is read-only, except activating an entity in IFS (one confirmed click per entity, entities part at the bottom). All Flow calls go through the background page (FA_HUB), which only lets read calls pass
@@ -13,7 +14,7 @@
  * a flow in the Designer, a package page, or the organisation, whose hierarchy is shown straight away (click a package or app to analyse it). */
 (function () {
   "use strict";
-  const A = window.NovacuraAnalysis, D = window.NovacuraDiff, P = window.NovacuraPanel, X = window.NovacuraExport, H = window.NovacuraHub, S = window.NovacuraSearch;
+  const A = window.NovacuraAnalysis, D = window.NovacuraDiff, P = window.NovacuraPanel, X = window.NovacuraExport, H = window.NovacuraHub, S = window.NovacuraSearch, U = window.NovacuraFlowVariables;
   const $ = (id) => document.getElementById(id);
   const E = P.escapeHtml;
   const shortId = (id) => `${String(id).slice(0, 8)}…`;
@@ -59,6 +60,7 @@
     $("faOpenHint").hidden = !!c;
     box.hidden = !c;
     if (!c) return;
+    if (onVariables(c) && !st.busy && st.shownFor !== `variables:${c.org}`) showVariablesStart();
     const line = (k, v) => `<dt>${k}</dt><dd>${E(v)}</dd>`;
     box.innerHTML = line("Organisation", "…");
     if (!(await ensureSignIn())) return;
@@ -66,7 +68,7 @@
     if (c.kind === "package") parts.push(line("Package", await pkgName(c.org, c.package)));
     if (c.kind === "item") parts.push(await flowLine(c));
     if (c === st.hub) box.innerHTML = parts.join(""); // the Hub tab may have moved on while the names loaded
-    if (c.kind === "org" && !st.busy && st.shownFor !== `org:${c.org}`) analyse({ org: c.org, scope: "org" }); // the organisation page shows its hierarchy straight away
+    if (c === st.hub && c.kind === "org" && !onVariables(c) && !st.busy && st.shownFor !== `org:${c.org}`) analyse({ org: c.org, scope: "org" }); // the organisation page shows its hierarchy straight away
   }
 
   /** From the 5 s poll (and the tab opening): follows the active Hub tab while the tab is shown. */
@@ -121,11 +123,12 @@
   // ---------------- what the buttons act on ----------------
   /** What the Hub tab shows: {kind: item|package|org, org, item|package}, or null when the active tab is not a Hub page. */
   const target = () => st.hub;
+  const onVariables = (c) => !!c && c.kind === "org" && c.page === "variables";
 
   function updateUi() {
     const t = target(), ctx = flowCtx(), busy = st.busy, item = !!(t && ctx);
     $("panel-flow-analysis").classList.toggle("fa-off", !st.hub); // inactive while the active tab is not build.novacura.com
-    $("faAnalyseBtn").textContent = t ? { item: "Analyse flow", package: "Analyse package", org: "Refresh" }[t.kind] : "Analyse";
+    $("faAnalyseBtn").textContent = t ? { item: "Analyse flow", package: "Analyse package", org: onVariables(t) ? "Analyse flow variables" : "Refresh" }[t.kind] : "Analyse";
     $("faAnalyseBtn").disabled = busy || !t;
     $("faIgnoreSys").parentElement.hidden = !!t && t.kind === "org"; // nothing is analysed on the organisation page
     $("faSearchForm").hidden = $("faSearchChecks").hidden = !t;
@@ -151,7 +154,10 @@
       $("faProgressText").textContent = `${label}: ${s.done} of ${s.started}`;
     };
   }
-  function setBusy(b) { st.busy = b; updateUi(); }
+  function setBusy(b) {
+    st.busy = b; updateUi();
+    if (!b && onVariables(st.hub) && st.shownFor !== `variables:${st.hub.org}`) showVariablesStart(); // the Variables page was opened during another load
+  }
 
   async function analyse(params, origin = null, retried = false) {
     setBusy(true);
@@ -205,6 +211,57 @@
       if (err.status === 401 && !retried && (await ensureSignIn(true))) { setBusy(false); btn.disabled = false; return scanOrgProjections(btn, true); }
       console.error(err); box.innerHTML = `<div class="fail"><b>Could not scan.</b><br>${E((err && err.message) || String(err))}</div>`;
     } finally { setBusy(false); btn.disabled = false; }
+  }
+
+  // ---------------- flow variables (the Hub's Variables page): where each one is used ----------------
+  /* What was found is kept per organisation and asset version (chrome.storage.local), so a new check only reads changed flows. */
+  const variableStore = (org) => { const key = `faFlowVariables:${org}`; return { get: async () => (await chrome.storage.local.get(key))[key], set: (v) => chrome.storage.local.set({ [key]: v }) }; };
+  function showVariablesStart() { // nothing is listed before the check
+    st.root = null; st.rows = []; st.drillScope = null;
+    show('<p class="muted">Click “Analyse flow variables” to see each variable on this page with the applications that use it.</p>');
+    st.shownFor = `variables:${st.hub.org}`;
+  }
+  /** Checks every flow variable of the Variables page that is open now. */
+  async function checkVariables(fresh = false, retried = false) {
+    if (st.busy) return;
+    await refreshState(false); // the page may have changed since the last look
+    if (st.busy || !onVariables(st.hub)) return;
+    const org = st.hub.org;
+    setBusy(true); loading("Loading from Flow…"); st.shownFor = `variables:${org}`;
+    st.root = null; st.rows = []; st.drillScope = null;
+    try {
+      if (!(await ensureSignIn())) throw new Error("No Hub sign-in.");
+      const loader = window.NovacuraTree.createLoader(org, progress("Analysing the flows"));
+      const [list, res] = await Promise.all([H.getFlowVariables(org), U.scan(loader, variableStore(org), { fresh })]);
+      S.initSearch(show(U.renderVariables(list.sort((a, b) => a.name.localeCompare(b.name)), res)));
+    } catch (err) {
+      if (err.status === 401 && !retried && (await ensureSignIn(true))) { setBusy(false); return checkVariables(false, true); } // what was read before the sign-in expired is kept
+      fail("Could not analyse the flow variables.", err);
+    } finally {
+      setBusy(false);
+      if (!onVariables(st.hub) || st.hub.org !== org) { st.shownFor = ""; show(""); showContext(); } // the Hub tab moved on during the check
+    }
+  }
+
+  /* A name in the result opens that flow's analysis; the way back shows the result as it was left (opened variables, filter, scroll position). */
+  const BACK_TO_VARIABLES = '<a href="#" data-show-variables>← Flow variables</a> · ';
+  async function analyseFromVariables(item, pkg) {
+    if (st.busy || !st.orgId) return;
+    const filter = $("faResult").querySelector("#search-results .filter");
+    st.variablesView = { html: $("faResult").innerHTML, filter: filter ? filter.value : "", scroll: window.scrollY };
+    await analyse({ org: st.orgId, item, package: pkg || undefined }, `variables:${st.orgId}`);
+    const failed = $("faResult").querySelector(":scope > .fail");
+    if (failed) failed.insertAdjacentHTML("beforebegin", `<p class="results-for">${BACK_TO_VARIABLES}</p>`);
+    window.scrollTo(0, 0);
+  }
+  function backToVariables() {
+    const v = st.variablesView; if (!v || st.busy) return;
+    st.root = null; st.rows = []; st.drillScope = null; st.variablesView = null;
+    const out = show(v.html), filter = out.querySelector("#search-results .filter");
+    S.initSearch(out);
+    if (filter && v.filter) { filter.value = v.filter; filter.dispatchEvent(new Event("input")); }
+    updateUi();
+    window.scrollTo(0, v.scroll);
   }
 
   async function showOrg() {
@@ -280,7 +337,7 @@
     const res = A.analyzeTree(st.tree, { ignoreSys: $("faIgnoreSys").checked });
     Object.defineProperty(st.tree, "_res", { value: res, enumerable: false, configurable: true });
     st.rows = A.apiFunctionRows(res.unique, res.nodes);
-    const backToOrg = st.fromOrg && st.shownFor === `org:${st.fromOrg.org}` ? '<a href="#" data-show-org>← Organisation</a> · ' : "";
+    const backToOrg = st.fromOrg && st.shownFor === `org:${st.fromOrg.org}` ? '<a href="#" data-show-org>← Organisation</a> · ' : st.variablesView && String(st.shownFor).startsWith("variables:") ? BACK_TO_VARIABLES : "";
     const out = show(`<p class="results-for">${backToOrg}Results for <b>${E(st.resultName)}</b> · ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>` + P.renderPanel(st.tree, res, st.mode));
     st.shown = { kind: "analysis" };
     if (st.mode === "item" && st.tree.children[0] && st.tree.children[0].def) out.querySelector("#view-index").insertAdjacentHTML("beforeend", exportCard(st.tree.children[0].def));
@@ -833,13 +890,19 @@
       const t = target(); if (!t || st.busy) return;
       if (t.kind === "item") analyse({ org: t.org, item: t.item });
       else if (t.kind === "package") analyse({ org: t.org, package: t.package });
+      else if (onVariables(t)) checkVariables();
       else analyse({ org: t.org, scope: "org" });
     });
+    chrome.tabs.onUpdated.addListener((id, change) => { if (change.url && st.tab && id === st.tab.id) refreshState(false); }); // follow the Hub at once, not at the next poll
     $("faSearchForm").addEventListener("submit", (e) => { e.preventDefault(); runSearch(); });
     $("faVersionsBtn").addEventListener("click", () => showDeployed());
     $("faOlderBtn").addEventListener("click", () => compareVersions());
 
     $("faResult").addEventListener("click", (e) => {
+      if (e.target.closest("[data-variables-fresh]")) { e.preventDefault(); checkVariables(true); return; }
+      if (e.target.closest("[data-show-variables]")) { e.preventDefault(); backToVariables(); return; }
+      const vi = e.target.closest("[data-variable-item]");
+      if (vi) { e.preventDefault(); analyseFromVariables(vi.dataset.variableItem, vi.dataset.package); return; }
       const go = e.target.closest("[data-goto-item]");
       if (go) { e.preventDefault(); gotoStep(go); return; }
       const rl = e.target.closest("[data-reload-url]");

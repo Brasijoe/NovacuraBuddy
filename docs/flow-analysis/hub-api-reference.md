@@ -96,7 +96,7 @@ Entry shape (all three): `{id, name, icon, color, state, type, location, mainBra
 | `GET /security/api/v3/user/organization/{orgId}` | Users of the organisation `[{id, subjectId, name, email, accountType, isActive, isSynchronized, status}]` (HAR 2026-11-19; large) | ✅ |
 | `GET /security/api/v3/user/{userId}/organization/{orgId}` | Called by the designer for the signed-in user (HAR 2026-11-19, answer not captured). Fallback only | ⚠️ |
 | `GET /organization/api/v1/languages/{orgId}` | `{organizationId, languages[{code, name}]}`: languages enabled for the organisation | ✅ |
-| `GET /variables/api/organizations/{orgId}/administration/variables` | Organisation variables `[{id, name, description, type (e.g. oneValuePerEnvironment), values[{environmentId, value}]}]` | ✅ |
+| `GET /variables/api/organizations/{orgId}/administration/variables` | Organisation variables `[{id, name, description, type (e.g. oneValuePerEnvironment), values[{environmentId, value}]}]`. Called by the Hub's Variables page (HAR 2026-12-22). The page lists only type `oneValuePerEnvironment`. Flows refer to a variable by `name` only | ✅ |
 | `POST /designer/hub/negotiate?negotiateVersion=1` then `wss://…/designer/hub/?id=…&access_token=…` | SignalR hub used for live editing; the client sends `JoinDocument(itemId)` and receives `Connected`, `UserJoined`. No phrase data | ✅ |
 
 No phrase or translation call appears in either HAR (flow editor, module editor). There is no separate phrase or translation endpoint seen: phrases are `phrase-added` events in the `designer` JSON (see the flow definition doc).
