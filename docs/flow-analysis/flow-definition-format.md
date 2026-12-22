@@ -31,6 +31,8 @@ Top level: `name`, `itemType`, `packageInfo`, `headVersionId`, `assets` (referen
 
 Conditions are either `lowcode` (`lhsExpression`, `operator`, `rhsTemplate`) or `expression`.
 
+**Flow variables:** a step reads an organisation's flow variable (Hub page "Variables") as `environment.<Name>`, by name, never by id: `{environment.AppOwner}` in a template, `environment.X` in a script or decision expression. Seen in assignment templates, scripts and decision conditions (31 downloaded definitions, 2026-12-22); not yet seen in SQL or module source, which are searched too. A flow often copies one to a variable of the flow first (`AppOwner := {environment.AppOwner}`) and uses that, so `{AppOwner}` in SQL is the flow's own variable, not the organisation's.
+
 **Machine command:** `command.type` is `database-command` (`commandType`: nonQuery, singleValueQuery, singleRecordQuery, multiRecordQuery; `commandText` = SQL; `runAsTemplate` = run-as user, `isRunAsSigned`, `isSigned`, `loadingMessage`, `iteratorExpression`; `connector{id, name, type}`) or `email-command` (`from`, `to`, `cc`, `bcc`, `subject`, `body`, connector type Email.SendEmail).
 
 **Script step:** `script` (FlowScript), `connector{id, name, type}`, `targetVariableName`, `loadingMessage`. With an Http.Rest connector the step is labeled `machine`; with no connector or File System it is labeled `script`. REST scripts either call functions of a module, or declare their own types and call `HTTP.*` directly with IFS paths like `/main|int|b2b/ifsapplications/projection|entity/v1/<Name>.svc/<EntitySet>`.

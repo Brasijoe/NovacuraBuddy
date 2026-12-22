@@ -832,6 +832,8 @@ input.ft-filter:focus-visible { border-color: var(--accent); outline: none; }
 #faResult .node-body { margin-left: 6px; padding-left: 8px; border-left: 2px solid var(--fa-line); }
 #faResult .leaf { padding: 3px 0 3px 16px; }
 #faResult [data-ti][hidden] { display: none; }
+#faResult .fv-unused > summary, #faResult .fv-unused > summary small { color: var(--neutral); }
+#faResult .pu-asset { border-left: 2px solid var(--fa-line); margin: 6px 0 10px 6px; padding-left: 8px; }
 #faResult .issue { margin: 3px 0; }
 #faResult .issue > summary { cursor: pointer; }
 #faResult .e { color: var(--accent-red); }
@@ -1030,7 +1032,7 @@ body.split-drag [role="tabpanel"] { pointer-events: none; }
 #faResult .ent-on { color: #2e7d32; }
 #faResult .ent-act { margin-left: auto; }
 
-#faResult .unused > summary, #faResult .leaf.unused { opacity: .55; }
+#faResult .unused > summary, #faResult .leaf.unused, #faResult .pu-asset.unused { opacity: .55; }
 #faResult details.unused { background: rgba(128, 128, 128, 0.08); border-radius: 4px; }
 /* Hub-only tabs (sidepanel.js HUB_ONLY_TABS) when this panel's tab is not build.novacura.com */
 .tab-item:disabled { opacity: .45; cursor: default; }

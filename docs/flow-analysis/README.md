@@ -17,6 +17,7 @@ Related docs in this folder:
 | `lib/flow-analysis/render.js` | Lays out the results for the narrow panel. Views: overview, `#ifs`, `#issues`, `#d=<asset>`. |
 | `lib/flow-analysis/export.js` | .csv and .xlsx export with no libraries. |
 | `lib/flow-analysis/search.js` | Text search over every asset below the scope: names, step labels, step configuration, phrases, module source. |
+| `lib/flow-analysis/flow-variables.js` | On the Hub's Variables page: every flow variable with the applications, assets (components, modules) and steps that use it (`environment.<Name>`). |
 | `lib/flow-analysis/diff.js` | Compares two versions of a definition by replaying the designer events. Layout-only changes are ignored. |
 | `lib/flow-analysis/flow-export.js` | Zip of a flow with everything it uses: `<App>/<App>.json`, `<App>/<Component>/<Component>.json`, `<App>/<Module>/<Module>.flowscript`. |
 | `lib/flow-analysis/flow-analysis.test.js` | Unit tests (`npm test`). |
@@ -30,6 +31,7 @@ Every Hub call goes through the background page (`FA_HUB` in `background.js`), w
 All paths are under `/admin` (the background page adds it).
 - Security: `whoAmI`, environments and users of the organisation, one user.
 - Packages: list, package assets, products, product consists-of, asset consists-of, deployment overview.
+- Flow variables: the ones the Variables page lists (the values are dropped at once), App Library assets.
 - Items: designer JSON, committed version, module FlowScript (`designerXml/{version}`).
 - Versions: `versions/batch`, version history of an item.
 
@@ -47,6 +49,11 @@ Decisions made while building the standalone extension, newest last:
 - **Data-source steps** are machine, script, assignment and table steps, and side chains are allowed (no "unconnected step" warning for them).
 - **Unsaved steps are not warned.** Uncommitted, unconnected steps are skipped.
 - **Step links** use `?item={stepId}&docPath={sub flow ids joined by '.'}`. The `docPath` meaning is an assumption, not yet checked on the live Hub.
+
+- **The flow variables check reads as little as possible** (2026-12-22). It starts on a click, lists nothing before that, and covers every variable of the open Variables page. Names that flows read but the page does not list are left out. The package and library lists give every asset once with its version, so there are no consists-of calls. What was found (not the flow, not the variable values) is kept in `chrome.storage.local` (`faFlowVariables:<org>`) per asset version (`headVersionId` + `lastSavedDate`), so the next check only reads changed assets. "Read all again" ignores what was kept. That a save always changes one of those two fields is an assumption, not yet checked on the live Hub.
+- **Flow variables count direct uses.** An application counts for a variable only when its own steps read it. What uses an asset that reads it is under that asset's "Used in" node (closed), the hierarchy upwards: components, then applications. A name opens that flow's analysis, with a link back to the result.
+- **Unused assets in the flow variables result** follow the hierarchy's rules (`markUnused`), also for steps in sub flows and along the whole chain: what only an unused component uses is unused too.
+- **"Not used" is only said when every asset could be read.** Portal pages, phrasebook assets and connector settings are not checked.
 
 ## Rules for this code
 
