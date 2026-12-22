@@ -182,6 +182,31 @@
     }
   }
 
+  /* On demand: load every flow of the organisation, analyse it and show the projections and IFS Cloud calls under the hierarchy. */
+  async function scanOrgProjections(btn, retried = false) {
+    if (st.busy || !st.fromOrg) return;
+    const org = st.fromOrg.org, box = btn.closest("#org-projections").querySelector(".org-proj-result");
+    setBusy(true); btn.disabled = true;
+    box.innerHTML = '<div class="loading"><p id="faProgressText">Loading from Flow…</p><progress id="faProgress"></progress></div>';
+    try {
+      if (!(await ensureSignIn())) throw new Error("No Hub sign-in.");
+      const c = { kind: "org", org }, key = scopeKey(c);
+      if (!st.searchCache || st.searchCache.key !== key || Date.now() - st.searchCache.at > SEARCH_CACHE_MS) {
+        const loader = window.NovacuraTree.createLoader(org, progress("Loading the flows from Flow"));
+        st.searchCache = { key, at: Date.now(), ...(await searchRoot(c, loader)) };
+      }
+      const tree = JSON.parse(JSON.stringify(st.searchCache.root, (k, v) => (k === "parent" || k === "metrics" ? undefined : v)));
+      const res = A.analyzeTree(tree, { ignoreSys: $("faIgnoreSys").checked });
+      Object.defineProperty(tree, "_res", { value: res, enumerable: false });
+      st.tree = tree; st.rows = A.apiFunctionRows(res.unique, res.nodes); st.resultName = `${tree.name} (organisation)`; st.mode = "package";
+      box.innerHTML = P.renderOrgScan(res);
+      P.initTreeFilters(box);
+    } catch (err) {
+      if (err.status === 401 && !retried && (await ensureSignIn(true))) { setBusy(false); btn.disabled = false; return scanOrgProjections(btn, true); }
+      console.error(err); box.innerHTML = `<div class="fail"><b>Could not scan.</b><br>${E((err && err.message) || String(err))}</div>`;
+    } finally { setBusy(false); btn.disabled = false; }
+  }
+
   async function showOrg() {
     st.root = null; st.rows = []; st.drillScope = null;
     const r = show(P.renderOrgTree(await orgName(st.fromOrg.org), st.fromOrg.packages));
@@ -253,6 +278,7 @@
     if (!st.root) return;
     st.tree = JSON.parse(JSON.stringify(st.root, (k, v) => (k === "parent" || k === "metrics" ? undefined : v)));
     const res = A.analyzeTree(st.tree, { ignoreSys: $("faIgnoreSys").checked });
+    Object.defineProperty(st.tree, "_res", { value: res, enumerable: false, configurable: true });
     st.rows = A.apiFunctionRows(res.unique, res.nodes);
     const backToOrg = st.fromOrg && st.shownFor === `org:${st.fromOrg.org}` ? '<a href="#" data-show-org>← Organisation</a> · ' : "";
     const out = show(`<p class="results-for">${backToOrg}Results for <b>${E(st.resultName)}</b> · ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>` + P.renderPanel(st.tree, res, st.mode));
@@ -746,8 +772,26 @@
   /* .xlsx: an Overview sheet with every API function, view and table once (over all applications), then one sheet per application with
      its rows, including the rows of the components it uses. Run as "-" is a script step (no run-as user). */
   const runAsText = (v) => (v === "-" ? "(script step)" : v === "cloud" ? "(IFS Cloud)" : v);
+  /* Sheet "Projections": every projection with the packages, flows and functions/sets (and steps) that use it. */
+  function projectionSheet() {
+    if (!st.tree || !st.tree._res) return [];
+    const agg = A.aggregate(st.tree._res.unique, st.tree._res.nodes);
+    const pkgOf = new Map(); // flow key -> package name
+    for (const c of st.tree.children) if (c.type === "package") (function walk(n) { pkgOf.set(A.K(n.name, n.type), c.name); n.children.forEach(walk); })(c);
+    const rows = [];
+    for (const [p, v] of [...agg.projections].sort((x, y) => x[0].localeCompare(y[0], undefined, { sensitivity: "base" }))) {
+      for (const u of [...v.users].sort()) {
+        const [name, type] = A.unK(u), fns = v.calls && v.calls.get(u) ? [...v.calls.get(u).fns].map(([fn, steps]) => `${fn} (${[...steps.values()].map((x) => x.label).join(", ")})`).join("; ") : "";
+        rows.push([p, v.entity ? "entity" : "projection", v.version || "", pkgOf.get(u) || "", name, type, fns]);
+      }
+    }
+    return rows.length ? [["Projections", ["Projection", "Kind", "Version", "Package", "Flow", "Flow type", "Functions / sets (steps)"], rows]] : [];
+  }
   function xlsxSheets() {
-    const apps = st.tree.children.filter((c) => ["application", "automation", "workflow", "page", "component"].includes(c.type));
+    const appTypes = ["application", "automation", "workflow", "page", "component"];
+    const hasPkg = st.tree.children.some((c) => c.type === "package"); // organisation scan: the apps sit below their package
+    const apps = [];
+    for (const c of st.tree.children) { if (c.type === "package") c.children.filter((x) => appTypes.includes(x.type)).forEach((x) => apps.push({ node: x, pkg: c.name })); else if (appTypes.includes(c.type)) apps.push({ node: c, pkg: "" }); }
     const used = new Set(), sheetName = (name) => { // Excel: at most 31 characters, no []:*?/\, unique, not "Overview"
       const base = String(name).replace(/[\[\]:*?\/\\]+/g, "_").replace(/^'+|'+$/g, "").trim().slice(0, 31) || "Application";
       let n = base, i = 2;
@@ -757,21 +801,21 @@
     const objects = new Map(), sheets = []; // Type|Object|Function -> {apps, runAs, uses}
     for (const r of st.rows) {
       const k = A.K(r[3], r[4], r[5]);
-      if (!objects.has(k)) objects.set(k, { r, apps: new Set(), runAs: new Set(), uses: 0 });
+      if (!objects.has(k)) objects.set(k, { r, apps: new Set(), pkgs: new Set(), runAs: new Set(), uses: 0 });
       const o = objects.get(k); o.runAs.add(runAsText(r[2])); o.uses += r[6]; // each flow's rows once, so shared components count once
     }
-    for (const app of apps) {
+    for (const { node: app, pkg } of apps) {
       const keys = new Set();
       (function walk(n) { keys.add(A.K(n.name, n.type)); n.children.forEach(walk); })(app);
       const appRows = st.rows.filter((r) => keys.has(A.K(r[0], r[1])));
       if (!appRows.length) continue;
-      for (const r of appRows) objects.get(A.K(r[3], r[4], r[5])).apps.add(app.name);
-      sheets.push([sheetName(app.name), A.API_HEADERS, appRows.map((r) => [r[0], r[1], runAsText(r[2]), r[3] + (r[7] ? " (not connected)" : ""), ...r.slice(4, 7)])]);
+      for (const r of appRows) { const o = objects.get(A.K(r[3], r[4], r[5])); o.apps.add(app.name); if (pkg) o.pkgs.add(pkg); }
+      sheets.push([sheetName(app.name), hasPkg ? ["Package", ...A.API_HEADERS] : A.API_HEADERS, appRows.map((r) => [...(hasPkg ? [pkg] : []), r[0], r[1], runAsText(r[2]), r[3] + (r[7] ? " (not connected)" : ""), ...r.slice(4, 7)])]);
     }
     const order = Object.keys(A.OBJECT_TYPES), byText = (x, y) => x.toLowerCase().localeCompare(y.toLowerCase());
-    const overview = [...objects.values()].map(({ r, apps: a, runAs, uses }) => [r[3], r[4], r[5], [...a].sort(byText).join(", "), [...runAs].sort(byText).join(", "), uses])
+    const overview = [...objects.values()].map(({ r, apps: a, pkgs, runAs, uses }) => [r[3], r[4], r[5], ...(hasPkg ? [[...pkgs].sort(byText).join(", ")] : []), [...a].sort(byText).join(", "), [...runAs].sort(byText).join(", "), uses])
       .sort((x, y) => order.indexOf(x[0]) - order.indexOf(y[0]) || byText(x[1], y[1]) || byText(x[2], y[2]));
-    return [["Overview", ["Type", "Object", "Function", "Applications", "Run as", "Uses"], overview], ...sheets];
+    return [["Overview", ["Type", "Object", "Function", ...(hasPkg ? ["Packages"] : []), "Applications", "Run as", "Uses"], overview], ...projectionSheet(), ...sheets];
   }
 
   function download(name, data, type) {
@@ -814,6 +858,8 @@
       const hv = e.target.closest("[data-history]");
       if (hv) { st.compareBack = back; compareVersions(hv.dataset.history, `Changes since ${hv.dataset.no}`).finally(() => { st.compareBack = ""; }); return; }
       if (e.target.closest("[data-history-more]")) { const c = flowCtx(); if (c && st.deployedDef) fillHistory(c, st.deployedDef, true); return; }
+      const op = e.target.closest("[data-org-projections]");
+      if (op) { scanOrgProjections(op); return; }
       const run = e.target.closest("[data-run-item],[data-run-package],[data-show-org]");
       if (run) {
         e.preventDefault();
