@@ -28,6 +28,7 @@ importScripts(
   "lib/qr-library.js",
   "lib/cl-library.js",
   "lib/custom-lu-model.js",
+  "lib/lu-permissions.js",
   "lib/custom-lu-data.js",
   "lib/custom-lu-deploy.js",
   "lib/flow-properties-module.js",
@@ -1124,6 +1125,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         case "PC_TARGETS": { // permission check: the IFS users (read-only)
           const client = IfsClient.forInstance({ instanceStore, baseUrl: message.baseUrl, masterKey: await masterKey() });
           return sendResponse({ ok: true, users: await IfsPermissions.listUsers(client, await IfsPermissions.entitySets(client)) });
+        }
+        case "CL_IAM_USER": { // LU generator permission check: the IFS user the IAM client signs in as (read-only)
+          const key = await masterKey();
+          const client = IfsClient.forInstance({ instanceStore, baseUrl: message.baseUrl, masterKey: key });
+          const instance = await instanceStore.getInstance(message.baseUrl);
+          const claims = LuPermissions.tokenClaims(await instanceStore.getIfsAuthToken(message.baseUrl, key));
+          const candidates = LuPermissions.userCandidates(claims, instance && instance.clientId);
+          const users = await IfsPermissions.listUsers(client, await IfsPermissions.entitySets(client));
+          return sendResponse({ ok: true, candidates, user: LuPermissions.matchUser(candidates, users), clientId: (instance && instance.clientId) || null, users });
         }
         case "PC_COMPARE": { // permission check: required projections against a user's or permission sets' grants (read-only)
           const client = IfsClient.forInstance({ instanceStore, baseUrl: message.baseUrl, masterKey: await masterKey() });
