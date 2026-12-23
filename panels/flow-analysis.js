@@ -23,6 +23,7 @@
     inited: false, hasToken: false, hub: null, orgId: null, itemId: null, versionId: null, // what the Hub tab shows (lib/flow-analysis/hub-context.js)
     busy: false, ctxKey: "",
     root: null, tree: null, rows: [], resultName: "", mode: "package", shownFor: "", fromOrg: null, drillScope: null,
+    folded: new Set(), // the cards of the analysis that are folded
     searchCache: null, deployedDef: null, historyState: null, compareBack: "", lastBatchSize: -1,
     tab: null, shown: { kind: "none" } // the browser tab this panel belongs to; what the results area shows (analysis | search | org | other)
   };
@@ -144,7 +145,26 @@
 
   // ---------------- analysis ----------------
   const result = () => $("faResult");
-  function show(html) { const r = result(); r.hidden = false; r.innerHTML = html; st.shown = { kind: "other" }; return r; }
+  function show(html) { const r = result(); r.hidden = false; r.innerHTML = html; st.shown = { kind: "other" }; foldable(r); return r; }
+  /* Every card with a title folds at its title (click, Enter or space); cards start open. The analysis keeps the folded ones folded when it is shown again. */
+  const cardKey = (title) => title.closest("section.card").id || title.textContent;
+  function foldable(box) {
+    for (const t of box.querySelectorAll("section.card > h2:first-child, section.card > h3:first-child, section.card > .card-head > h2")) {
+      const card = t.closest("section.card");
+      t.classList.add("card-title"); t.tabIndex = 0; t.setAttribute("role", "button"); t.title = "Collapse or expand";
+      t.setAttribute("aria-expanded", String(!card.classList.contains("folded")));
+    }
+  }
+  function fold(title, on) { title.closest("section.card").classList.toggle("folded", on); title.setAttribute("aria-expanded", String(!on)); }
+  function onFold(e) {
+    if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+    const t = e.target.closest(".card-title");
+    if (!t || e.target.closest("a, button, input, select")) return;
+    if (e.type === "keydown") e.preventDefault();
+    const on = !t.closest("section.card").classList.contains("folded");
+    fold(t, on);
+    if (st.shown.kind === "analysis" && t.closest("#view-index")) st.folded[on ? "add" : "delete"](cardKey(t));
+  }
   const loading = (text) => show(`<div class="loading"><p id="faProgressText">${E(text)}</p><progress id="faProgress"></progress></div>`);
   const fail = (title, err) => { console.error(err); show(`<div class="fail"><b>${E(title)}</b><br>${E((err && err.message) || String(err))}</div>`); };
   function progress(label) {
@@ -172,12 +192,12 @@
         await showOrg();
         return;
       }
-      st.root = params.item ? await loader.itemTree(params.item, params.package) : await loader.packageTree(params.package);
+      st.root = params.item ? await loader.itemTree(params.item, params.package, { opens: true }) : await loader.packageTree(params.package, null, { opens: true });
       st.mode = params.item ? "item" : "package";
       st.resultName = st.root.name;
       st.shownFor = origin || (params.item ? `item:${params.item}` : `package:${params.package}`);
       if (!origin) st.fromOrg = null;
-      st.drillScope = origin ? (params.item ? { kind: "item", org: params.org, item: params.item } : { kind: "package", org: params.org, package: params.package }) : null;
+      st.drillScope = origin ? (params.item ? { kind: "item", org: params.org, item: params.item, package: params.package } : { kind: "package", org: params.org, package: params.package }) : null;
       st.orgForResult = params.org;
       renderAnalysis();
     } catch (err) {
@@ -206,7 +226,8 @@
       Object.defineProperty(tree, "_res", { value: res, enumerable: false });
       st.tree = tree; st.rows = A.apiFunctionRows(res.unique, res.nodes); st.resultName = `${tree.name} (organisation)`; st.mode = "package";
       box.innerHTML = P.renderOrgScan(res);
-      P.initTreeFilters(box);
+      foldable(box);
+      P.initCards(box);
     } catch (err) {
       if (err.status === 401 && !retried && (await ensureSignIn(true))) { setBusy(false); btn.disabled = false; return scanOrgProjections(btn, true); }
       console.error(err); box.innerHTML = `<div class="fail"><b>Could not scan.</b><br>${E((err && err.message) || String(err))}</div>`;
@@ -341,6 +362,8 @@
     const out = show(`<p class="results-for">${backToOrg}Results for <b>${E(st.resultName)}</b> · ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>` + P.renderPanel(st.tree, res, st.mode));
     st.shown = { kind: "analysis" };
     if (st.mode === "item" && st.tree.children[0] && st.tree.children[0].def) out.querySelector("#view-index").insertAdjacentHTML("beforeend", exportCard(st.tree.children[0].def));
+    foldable(out); // also the export card
+    out.querySelectorAll("#view-index .card-title").forEach((t) => { if (st.folded.has(cardKey(t))) fold(t, true); });
     P.initPanel(out);
     wireEntities(out);
   }
@@ -652,13 +675,13 @@
   const SEARCH_CACHE_MS = 2 * 60 * 1000; // the loaded flows are reused for a new search within 2 minutes
   const scopeKey = (c) => (c.kind === "item" ? `item:${c.org}:${c.item}` : c.kind === "package" ? `package:${c.org}:${c.package}` : `org:${c.org}`);
   async function searchRoot(c, loader) {
-    if (c.kind === "item") { const t = await loader.itemTree(c.item); return { root: t, scope: `${t.name} (flow)` }; }
+    if (c.kind === "item") { const t = await loader.itemTree(c.item, c.package); return { root: t, scope: `${t.name} (flow)` }; }
     if (c.kind === "package") { const t = await loader.packageTree(c.package); return { root: t, scope: `${t.name} (package)` }; }
     const pkgs = [...(await loader.packages())].sort((a, b) => String(a.name).localeCompare(String(b.name)));
     const children = await Promise.all(pkgs.map(async (p) => ({ name: p.name, type: "package", def: null, source: null, id: p.id, children: await loader.packageTree(p.id, p.name).then((t) => t.children) })));
     return { root: { name: await orgName(c.org), type: "root", def: null, source: null, children }, scope: `${await orgName(c.org)} (organisation)` };
   }
-  const designerUrl = (org) => (a) => (a.id && (a.type === "application" || a.type === "automation" || a.type === "workflow" || a.type === "component" || a.type === "module")
+  const designerUrl = (org) => (a) => (a.id && (a.type === "application" || a.type === "workflow" || a.type === "component" || a.type === "module")
     ? `https://build.novacura.com/admin/design/designer/organizations/${encodeURIComponent(org)}/items/${encodeURIComponent(a.id)}` : null);
   /** The results for q from the loaded flows (searchCache). */
   function showSearch(q, org) {
@@ -863,7 +886,7 @@
     }
     for (const { node: app, pkg } of apps) {
       const keys = new Set();
-      (function walk(n) { keys.add(A.K(n.name, n.type)); n.children.forEach(walk); })(app);
+      (function walk(n) { if (n.ref) return; keys.add(A.K(n.name, n.type)); n.children.forEach(walk); })(app); // not the applications a page only opens
       const appRows = st.rows.filter((r) => keys.has(A.K(r[0], r[1])));
       if (!appRows.length) continue;
       for (const r of appRows) { const o = objects.get(A.K(r[3], r[4], r[5])); o.apps.add(app.name); if (pkg) o.pkgs.add(pkg); }
@@ -886,6 +909,8 @@
   function init() {
     $("faIgnoreSys").addEventListener("change", () => { chrome.storage.local.set({ faIgnoreSys: $("faIgnoreSys").checked }); renderAnalysis(); });
     chrome.storage.local.get("faIgnoreSys").then(({ faIgnoreSys }) => { $("faIgnoreSys").checked = faIgnoreSys !== false; }); // on by default
+    result().addEventListener("click", onFold);
+    result().addEventListener("keydown", onFold);
     $("faAnalyseBtn").addEventListener("click", () => {
       const t = target(); if (!t || st.busy) return;
       if (t.kind === "item") analyse({ org: t.org, item: t.item });
