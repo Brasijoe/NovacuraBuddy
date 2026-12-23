@@ -36,7 +36,8 @@ Prefix `/application/api/v2`. `{P}` = `/organisations/{orgId}/packages/{packageI
 | Call | Returns | Status |
 |---|---|---|
 | `GET /organisations/{orgId}/packages` | Package[] `{id, name, dateCreated, icon, color, createdBy, modifiedAt, modifiedBy}` | ✅ |
-| `GET {P}/products` | Applications and portal pages (`type`: `application` \| `page`) | ✅ |
+| `GET {P}/products` | Applications, portal pages and automations (`type`: `application` \| `page` \| `automation`). An automation's `versionInfo.assets` has the component it runs (`usedIndirectly: false`) and everything that uses (`true`) | ✅ |
+| `GET {P}/automations/{productId}` | One automation: the product plus `assetDto{assetId, assetVersionId, …}`, the component it runs (HAR 2026-12-22). Not called by Buddy, the product list is enough | ✅ |
 | `GET {P}/assets` | Package assets (`type`: `module` \| `component` \| `phrasebook`) | ✅ |
 | `GET /organisations/{orgId}/assets` | Library assets (shape assumed the same as package assets; the only logged call returned `[]`) | ✅ |
 | `GET {P}/assets/{assetId}` | Single Asset | 📄 |
@@ -77,7 +78,7 @@ Product and asset items share this shape: `{id, name, type, description, dateCre
 
 | Call | Returns | Status |
 |---|---|---|
-| `GET {P}/products/{productId}/consists-of` | Assets an application or portal page uses, fully nested | ✅ |
+| `GET {P}/products/{productId}/consists-of` | Assets an application or portal page uses, fully nested (portal page: HAR 2026-12-22; the applications its buttons open are not in it). For an automation: the component it runs (from the Hub's own code, answer not captured) | ✅ · ⚠️ automations |
 | `GET /organisations/{orgId}/assets/{assetId}/consists-of` | Assets a component uses, nested (modules and phrasebooks have none). Works for library and package assets (verified with a component that has children) | ✅ |
 | `GET /organisations/{orgId}/assets/{assetId}/used-by` | Applications and portal pages using the asset, each with the chain of assets down to it (logged for package modules and components). Applications have no used-by | ✅ |
 
@@ -104,6 +105,15 @@ No phrase or translation call appears in either HAR (flow editor, module editor)
 ### Designer web app (not an API)
 
 `https://build.novacura.com/admin/design/designer/organizations/{orgId}/items/{itemId}` opens an item in the browser ✅. The Hub home is hash-routed: `https://build.novacura.com/#/organization/{orgId}/applications/package/{packageId}` shows a package ✅; other `#/organization/{orgId}/…` routes are organisation pages. The files it loads from `/admin/design/` (`main-*.js`, `chunk-*.js`, CSS) are the designer's own UI code, identical for every item, and contain no flow data. Flow data comes from the `.../designer` call above.
+
+## Portal pages (board service)
+
+Host `https://api.novacura.com`, not under `/admin`. Headers seen: `X-OrgId`, `X-EnvId`, and `X-Schema-Revision: 6` on the content call. Captured on board.novacura.com (HAR 2026-12-22). That the Hub's own token is accepted here is assumed, not yet seen.
+
+| Call | Returns | Status |
+|---|---|---|
+| `GET /board/api/v2/organizations/{orgId}/environments/{envId}/pages` | `[{id, appPackageId, title, displayTitle, description, order, parentId, showInNavigation, assets}]`. `id` = the product id in the Hub. Captured for the Development environment. Not called by Buddy | ✅ |
+| `GET /board/api/v3/organizations/{orgId}/environments/{envId}/pages/{pageId}/content` | `{containers[{title, portlets[{title, portletType, configuration}]}], phrasebook}`. `configuration` is JSON as text: `dataComponent{id, type: 1}`, `crud.id`, `listOfValue.id` (components, also in consists-of) and `customButtonsConfiguration` (a list, or `{buttons: []}`) with `{buttonId, id, type, name}`; `type: 0` = `id` is an application | ✅ call · ⚠️ with the Hub token |
 
 ## Connectors
 

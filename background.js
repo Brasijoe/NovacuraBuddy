@@ -293,10 +293,20 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
 /* Flow Analysis: one read-only proxy for the side panel. Only GETs, plus the two lookups that are POSTs but only read
    (versions/batch and deploymentoverview). Never anything that saves, commits, deploys or deletes. */
 const FA_READ_POST = /\/(?:version\/api\/v2\/organization\/[^/]+\/versions\/batch|application\/api\/v2\/organisations\/[^/]+\/packages\/[^/]+\/deploymentoverview)$/;
+/* A portal page's content is on the board service (api.novacura.com), read per environment, GET only. */
+const FA_BOARD = /^\/board\/api\/v3\/organizations\/([\w-]+)\/environments\/([\w-]+)\/pages\/[\w-]+\/content$/;
+async function faBoard(token, p) {
+  const [, orgId, envId] = FA_BOARD.exec(p);
+  const res = await fetch("https://api.novacura.com" + p, { headers: { Authorization: `Bearer ${token}`, "X-Origin": "FlowApplication", "X-OrgId": orgId, "X-EnvId": envId, "X-Schema-Revision": "6", Accept: "application/json" } });
+  if (res.ok) return { ok: true, status: res.status, body: await res.json() };
+  // A 401 here is not an expired Flow sign-in (the Flow calls tell that), so it must not drop the token or reload the Hub tab.
+  return { ok: false, status: res.status === 401 ? 403 : res.status, error: `HTTP ${res.status} for ${p}` };
+}
 async function faHub({ path, text, json }) {
   const token = flowToken.get();
   if (!token) return { ok: false, status: 401, error: "No Novacura Flow session found yet — open or interact with a Flow tab (build.novacura.com) first." };
   const p = String(path || "");
+  if (FA_BOARD.test(p) && json === undefined) return faBoard(token, p);
   if (!p.startsWith("/admin/") || p.includes("..") || /[\s\\]/.test(p)) return { ok: false, status: 0, error: "Flow Analysis only reads from the Flow admin API." };
   const post = json !== undefined;
   if (post && !FA_READ_POST.test(p.split("?")[0])) return { ok: false, status: 0, error: "Flow Analysis only makes read-only calls." };
