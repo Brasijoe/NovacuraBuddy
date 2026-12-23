@@ -228,6 +228,16 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
           warn.textContent = `⚠ ${m.message}`;
           li.appendChild(warn);
         }
+        const luUrl = typeof IfsLinks !== "undefined" && IfsLinks.ifsObjectUrl(baseUrl, "customLu", { lu: r.name });
+        if (luUrl) {
+          const a = document.createElement("a");
+          a.href = luUrl;
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.textContent = `Open ${r.name} in IFS ↗`;
+          a.style.display = "block";
+          li.appendChild(a);
+        }
         if (moduleFromPanelOnly) {
           const hint = document.createElement("div");
           hint.className = "lu-note";
