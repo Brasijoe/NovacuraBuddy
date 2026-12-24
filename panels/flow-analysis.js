@@ -184,7 +184,7 @@
     loading("Loading from Flow…");
     try {
       if (!(await ensureSignIn())) throw new Error("No Hub sign-in.");
-      const loader = window.NovacuraTree.createLoader(params.org, progress("Loading from Flow"));
+      const loader = window.NovacuraTree.createLoader(params.org, progress("Loading from Flow"), { versions: true });
       if (params.scope === "org") { // organisation: hierarchy only, each package or application can be analysed from it
         const packages = await loader.orgOverview();
         st.root = null; st.rows = []; st.fromOrg = { org: params.org, packages };
@@ -222,6 +222,7 @@
         st.searchCache = { key, at: Date.now(), ...(await searchRoot(c, loader)) };
       }
       const tree = JSON.parse(JSON.stringify(st.searchCache.root, (k, v) => (k === "parent" || k === "metrics" ? undefined : v)));
+      await window.NovacuraTree.createLoader(org, progress("Loading the module versions from Flow")).moduleVersions(tree);
       const res = A.analyzeTree(tree, { ignoreSys: $("faIgnoreSys").checked });
       Object.defineProperty(tree, "_res", { value: res, enumerable: false });
       st.tree = tree; st.rows = A.apiFunctionRows(res.unique, res.nodes); st.resultName = `${tree.name} (organisation)`; st.mode = "package";
@@ -857,15 +858,19 @@
     if (!st.tree || !st.tree._res) return [];
     const agg = A.aggregate(st.tree._res.unique, st.tree._res.nodes);
     const pkgOf = new Map(); // flow key -> package name
-    for (const c of st.tree.children) if (c.type === "package") (function walk(n) { pkgOf.set(A.K(n.name, n.type), c.name); n.children.forEach(walk); })(c);
+    for (const c of st.tree.children) if (c.type === "package") (function walk(n) { pkgOf.set(A.flowKey(n), c.name); n.children.forEach(walk); })(c);
     const rows = [];
-    for (const [p, v] of [...agg.projections].sort((x, y) => x[0].localeCompare(y[0], undefined, { sensitivity: "base" }))) {
+    for (const v of [...agg.projections.values()].sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: "base" }) || x.module.localeCompare(y.module) || x.version.localeCompare(y.version))) {
       for (const u of [...v.users].sort()) {
         const [name, type] = A.unK(u), fns = v.calls && v.calls.get(u) ? [...v.calls.get(u).fns].map(([fn, steps]) => `${fn} (${[...steps.values()].map((x) => x.label).join(", ")})`).join("; ") : "";
-        rows.push([p, v.entity ? "entity" : "projection", v.version || "", pkgOf.get(u) || "", name, type, fns]);
+        rows.push([v.name, v.entity ? "entity" : "projection", v.version || "", v.module + (v.notFound.has(u) ? " (not found)" : ""), [...(v.versions.get(u) || [])].join(", "), pkgOf.get(u) || "", name, type, fns]);
       }
     }
-    return rows.length ? [["Projections", ["Projection", "Kind", "Version", "Package", "Flow", "Flow type", "Functions / sets (steps)"], rows]] : [];
+    for (const v of [...agg.missing.values()].sort((x, y) => x.name.localeCompare(y.name))) for (const u of [...v.users].sort()) {
+      const [name, type] = A.unK(u), c = v.calls.get(u), steps = (list) => [...list].map((x) => x.label).join(", ");
+      rows.push(["", "module not found", "", v.name, "", pkgOf.get(u) || "", name, type, [...(c ? [...c.fns].map(([fn, s]) => `${fn} (${steps(s.values())})`) : []), ...(v.opened.has(u) ? [`opened in ${steps(v.opened.get(u))}`] : [])].join("; ")]);
+    }
+    return rows.length ? [["Projections", ["Projection", "Kind", "IFS version", "Module", "Module version", "Package", "Flow", "Flow type", "Functions / sets (steps)"], rows]] : [];
   }
   function xlsxSheets() {
     const appTypes = ["application", "automation", "workflow", "page", "component"];
@@ -878,9 +883,10 @@
       while (used.has(n.toLowerCase()) || n.toLowerCase() === "overview") { const suf = ` (${i++})`; n = base.slice(0, 31 - suf.length) + suf; }
       used.add(n.toLowerCase()); return n;
     };
-    const objects = new Map(), sheets = []; // Type|Object|Function -> {apps, runAs, uses}
+    const objects = new Map(), sheets = []; // Type|Object|Function|module -> {apps, runAs, uses}
+    const cloud = st.rows.some((r) => r[2] === "cloud"), mod = (r) => (cloud ? A.moduleCells(r) : []), modHead = cloud ? A.MODULE_HEADERS : [];
     for (const r of st.rows) {
-      const k = A.K(r[3], r[4], r[5]);
+      const k = A.K(r[3], r[4], r[5], ...mod(r));
       if (!objects.has(k)) objects.set(k, { r, apps: new Set(), pkgs: new Set(), runAs: new Set(), uses: 0 });
       const o = objects.get(k); o.runAs.add(runAsText(r[2])); o.uses += r[6]; // each flow's rows once, so shared components count once
     }
@@ -889,13 +895,13 @@
       (function walk(n) { if (n.ref) return; keys.add(A.K(n.name, n.type)); n.children.forEach(walk); })(app); // not the applications a page only opens
       const appRows = st.rows.filter((r) => keys.has(A.K(r[0], r[1])));
       if (!appRows.length) continue;
-      for (const r of appRows) { const o = objects.get(A.K(r[3], r[4], r[5])); o.apps.add(app.name); if (pkg) o.pkgs.add(pkg); }
-      sheets.push([sheetName(app.name), hasPkg ? ["Package", ...A.API_HEADERS] : A.API_HEADERS, appRows.map((r) => [...(hasPkg ? [pkg] : []), r[0], r[1], runAsText(r[2]), r[3] + (r[7] ? " (not connected)" : ""), ...r.slice(4, 7)])]);
+      for (const r of appRows) { const o = objects.get(A.K(r[3], r[4], r[5], ...mod(r))); o.apps.add(app.name); if (pkg) o.pkgs.add(pkg); }
+      sheets.push([sheetName(app.name), [...(hasPkg ? ["Package"] : []), ...A.API_HEADERS, ...modHead], appRows.map((r) => [...(hasPkg ? [pkg] : []), r[0], r[1], runAsText(r[2]), r[3] + (r[7] ? " (not connected)" : ""), ...r.slice(4, 7), ...mod(r)])]);
     }
     const order = Object.keys(A.OBJECT_TYPES), byText = (x, y) => x.toLowerCase().localeCompare(y.toLowerCase());
-    const overview = [...objects.values()].map(({ r, apps: a, pkgs, runAs, uses }) => [r[3], r[4], r[5], ...(hasPkg ? [[...pkgs].sort(byText).join(", ")] : []), [...a].sort(byText).join(", "), [...runAs].sort(byText).join(", "), uses])
+    const overview = [...objects.values()].map(({ r, apps: a, pkgs, runAs, uses }) => [r[3], r[4], r[5], ...mod(r), ...(hasPkg ? [[...pkgs].sort(byText).join(", ")] : []), [...a].sort(byText).join(", "), [...runAs].sort(byText).join(", "), uses])
       .sort((x, y) => order.indexOf(x[0]) - order.indexOf(y[0]) || byText(x[1], y[1]) || byText(x[2], y[2]));
-    return [["Overview", ["Type", "Object", "Function", ...(hasPkg ? ["Packages"] : []), "Applications", "Run as", "Uses"], overview], ...projectionSheet(), ...sheets];
+    return [["Overview", ["Type", "Object", "Function", ...modHead, ...(hasPkg ? ["Packages"] : []), "Applications", "Run as", "Uses"], overview], ...projectionSheet(), ...sheets];
   }
 
   function download(name, data, type) {
@@ -961,7 +967,7 @@
       if (!b || !st.rows.length) return;
       const base = `${st.resultName.replace(/[\\/:*?"<>|]+/g, "_").trim() || "analysis"}_apps10_api_functions`;
       if (b.dataset.export === "xlsx") download(`${base}.xlsx`, X.toXlsx(xlsxSheets()), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-      else download(`${base}.csv`, X.toCsv(A.API_HEADERS, st.rows.map((r) => [r[0], r[1], runAsText(r[2]), r[3] + (r[7] ? " (not connected)" : ""), ...r.slice(4, 7)])), "text/csv");
+      else download(`${base}.csv`, X.toCsv([...A.API_HEADERS, ...(st.rows.some((r) => r[2] === "cloud") ? A.MODULE_HEADERS : [])], st.rows.map((r) => [r[0], r[1], runAsText(r[2]), r[3] + (r[7] ? " (not connected)" : ""), ...r.slice(4, 7), ...(st.rows.some((x) => x[2] === "cloud") ? A.moduleCells(r) : [])])), "text/csv");
     });
   }
 

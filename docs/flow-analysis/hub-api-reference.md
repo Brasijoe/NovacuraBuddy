@@ -82,7 +82,7 @@ Product and asset items share this shape: `{id, name, type, description, dateCre
 | `GET /organisations/{orgId}/assets/{assetId}/consists-of` | Assets a component uses, nested (modules and phrasebooks have none). Works for library and package assets (verified with a component that has children) | ✅ |
 | `GET /organisations/{orgId}/assets/{assetId}/used-by` | Applications and portal pages using the asset, each with the chain of assets down to it (logged for package modules and components). Applications have no used-by | ✅ |
 
-Entry shape (all three): `{id, name, icon, color, state, type, location, mainBranchId, headVersionId, consistsOf[]}`. `headVersionId` is the version id for `designerXml/{versionId}`.
+Entry shape (all three): `{id, name, icon, color, state, type, location, mainBranchId, headVersionId, consistsOf[]}`. `headVersionId` is the version id for `designerXml/{versionId}`. It is the newest version, not the one the user is linked to: that is `assetVersion` in the user's own `assets[]` (a committed version, sometimes older than `latestCommitted.id`; HAR 2026-11-19 and 2026-12-22). `headVersionId` is the working copy after the last commit, so it differs from `latestCommitted.id`. Reading a committed module version with `designerXml` is ⚠️ not yet checked live (the analysis falls back to `headVersionId`).
 
 ### Designer editor calls (seen in a browser HAR)
 
