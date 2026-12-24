@@ -10,7 +10,7 @@ Top level: `name`, `itemType`, `packageInfo`, `headVersionId`, `assets` (referen
 - `arrow-created`: a connection (`fromStep`, `toStep`, `arrowKind`: `sequence` = flow, `data` = data link only)
 - `phrase-added` (`key`, `defaultValue`, `translations{lang: text}`), `languages-modified` (`languages[]`): flow-local phrases and translations; no phrasebook asset is needed for them
 - `annotation-created`, `annotation-changed`, `item-moved`, `attachment-moved`: layout and notes only
-- `output-variables-modified`, `module-added` (`name`, `moduleId`), `subworkflow-created` (`id`), `subworkflow-changed` (`id`, `event` = one event or a `batch` of events with its own steps and arrows and its own start step). A sub flow is entered through a `single-item` control with `subworkflowId`.
+- `output-variables-modified`, `module-added` (`name`, `moduleId`), `module-removed` (`moduleId`), `subworkflow-created` (`id`), `subworkflow-changed` (`id`, `event` = one event or a `batch` of events with its own steps and arrows and its own start step). A sub flow is entered through a `single-item` control with `subworkflowId`.
 
 ## Steps
 `stepType` and `configuration.type` are different fields. Texts refer to phrases as `{Phrase.key}` or `{Phrase.key(arg)}`. Start and end steps have `configuration: null`.
