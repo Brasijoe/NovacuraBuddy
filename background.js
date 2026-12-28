@@ -47,6 +47,9 @@ importScripts(
   "lib/module-compare.js",
   "lib/qr-usage.js",
   "lib/connector-labels.js",
+  "lib/flow-proxy.js",
+  "lib/flow-proxy-module.js",
+  "lib/flow-proxy-setup.js",
   "apimodule/api-module-service.js"
 );
 
@@ -717,7 +720,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         });
         return;
       }
-      const { masterPassword, fields, token, accessKey: _accessKey, report, code, result: _result, ...safeMessage } = message;
+      const { masterPassword, fields, token, accessKey: _accessKey, apiKey: _apiKey, report, code, result: _result, ...safeMessage } = message;
       log("Message:", message.type, fields ? { ...safeMessage, fields: { ...fields, secretPayload: "[redacted]" } } : safeMessage, report ? { report: report.id } : "");
       const masterKey = () => instanceStore.ensureMasterKey(IfsInstances.createOneShotPrompt(message.masterPassword));
       switch (message.type) {
@@ -768,6 +771,46 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           instanceStore.clearIfsAuthToken(message.baseUrl); // always a real round-trip, never the cache
           await instanceStore.getIfsAuthToken(message.baseUrl, masterKey);
           return sendResponse({ ok: true });
+        }
+        case "FP_SAVE_INSTANCE": // an instance reached only through the Flow endpoint: no IFS credentials
+          await instanceStore.saveFlowInstance(message.baseUrl, message.name);
+          return sendResponse({ ok: true });
+        case "FP_SET_CONNECTION": {
+          const key = message.apiKey ? await masterKey() : null;
+          await instanceStore.setConnection(message.baseUrl, { mode: message.mode, flowProxy: message.url ? { url: String(message.url).trim() } : undefined, apiKey: message.apiKey }, key);
+          return sendResponse({ ok: true });
+        }
+        case "FP_TEST": { // one real call through the endpoint: the IFS version (Buddy never touches IFS itself)
+          const proxy = await instanceStore.getFlowProxy(message.baseUrl, await masterKey());
+          const client = FlowProxy.createFlowProxyClient({ url: proxy.url, apiKey: proxy.apiKey });
+          const started = Date.now();
+          const r = await client.callJson("ifs.version", {});
+          const row = (r.value && r.value[0]) || r;
+          return sendResponse({ ok: true, ms: Date.now() - started, featureUpdate: row.FeatureUpdate || row.FEATURE_UPDATE || null, serviceUpdate: row.ServiceUpdate || row.SERVICE_UPDATE || null, raw: r.value ? undefined : Object.keys(r).slice(0, 5) });
+        }
+        case "FP_SETUP_STATE": { // read only: what exists in Flow, the connectors and environments to choose from
+          const { [LAST_FLOW_ORG_KEY]: orgId } = await chrome.storage.local.get(LAST_FLOW_ORG_KEY);
+          if (!orgId) throw new Error("Open a Flow Designer or Flow page once, so Buddy knows your Flow organisation.");
+          const flowFetch = boundFlowFetch();
+          const [connectors, environments] = await Promise.all([FlowTransfer.listConnectors({ flowFetch, orgId }), FlowEnvironments.listEnvironments({ flowFetch, orgId })]);
+          const envId = message.envId || (environments.find((e) => !e.isProduction && e.type === "test") || environments.find((e) => !e.isProduction) || {}).id;
+          const state = await FlowProxySetup.inspect({ flowFetch, orgId, envId });
+          return sendResponse({ ok: true, orgId, connectors: connectors.filter((c) => /rest/i.test(c.type || "")), environments, envId, state: { ...state, moduleState: state.module.state } });
+        }
+        case "FP_SETUP_RUN": { // creates only what is missing, then stores the endpoint address on the instance
+          const { [LAST_FLOW_ORG_KEY]: orgId } = await chrome.storage.local.get(LAST_FLOW_ORG_KEY);
+          if (!orgId) throw new Error("Open a Flow Designer or Flow page once, so Buddy knows your Flow organisation.");
+          const flowFetch = boundFlowFetch();
+          const connector = (await FlowTransfer.listConnectors({ flowFetch, orgId })).find((c) => c.id === message.connectorId);
+          if (!connector) throw new Error("Choose the IFS connector first.");
+          const environments = await FlowEnvironments.listEnvironments({ flowFetch, orgId });
+          const env = environments.find((e) => e.id === message.envId);
+          if (!env) throw new Error("Choose the environment first.");
+          if (env.isProduction && !message.confirmProduction) throw new Error("That is a production environment. Confirm it explicitly to deploy there.");
+          const steps = [];
+          const result = await FlowProxySetup.run({ flowFetch, orgId, connector, envId: env.id, log: (m) => steps.push(m) });
+          if (result.webhookUrl) await instanceStore.setConnection(message.baseUrl, { mode: (await instanceStore.getInstance(message.baseUrl)).mode || "direct", flowProxy: { url: result.webhookUrl, orgId, packageId: result.packageId, connectorId: connector.id, envId: env.id } });
+          return sendResponse({ ok: true, steps, needsUpdate: !!result.needsUpdate, webhookUrl: result.webhookUrl || null });
         }
         case "RENAME_INSTANCE":
           await instanceStore.renameInstance(message.baseUrl, message.name);
