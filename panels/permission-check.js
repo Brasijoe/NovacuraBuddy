@@ -124,8 +124,8 @@ function pcInitPicker() {
       if (!pcUsers.has(baseUrl)) {
         const response = await send({ type: "PC_TARGETS", baseUrl });
         if (!response.ok) {
-          if (response.code === "NOT_VIA_FLOW") { // say it in the list itself, not only in the hint
-            const o = new Option("Not available through Flow yet", "");
+          if (response.code === "NOT_VIA_FLOW" || response.code === "NEEDS_MODULE_UPDATE") { // say it in the list itself, not only in the hint
+            const o = new Option(response.code === "NEEDS_MODULE_UPDATE" ? "The Flow module for this instance needs an update" : "Not available through Flow yet", "");
             o.disabled = true;
             list.append(o);
           }
