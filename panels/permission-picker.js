@@ -1,6 +1,6 @@
 /** Instance select + permission-set checklist, shared by the Quick Report and Custom LU deploy
  *  forms. Instances come from Settings; ticks are pre-set from the per-instance memory and those sets are listed first. */
-function renderPermissionPicker(container, { send, onError, emptySetsText, onChange, presetBaseUrl }) {
+function renderPermissionPicker(container, { send, onError, emptySetsText, onChange, onInstance, presetBaseUrl }) {
   const select = document.createElement("select");
   const sets = document.createElement("div");
   sets.className = "checklist";
@@ -28,6 +28,7 @@ function renderPermissionPicker(container, { send, onError, emptySetsText, onCha
   select.onchange = async () => {
     const token = ++selectToken;
     onChange(false);
+    if (onInstance) onInstance(select.value); // the caller may load things that do not depend on the permission sets (the user list)
     sets.textContent = "";
     if (!select.value) return;
     sets.textContent = "Loading permission sets…";

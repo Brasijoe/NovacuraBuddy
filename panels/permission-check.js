@@ -110,38 +110,57 @@ function pcModeChanged() {
 }
 for (const r of document.querySelectorAll("input[name=pcMode]")) r.addEventListener("change", pcModeChanged);
 
+// The IFS user list of the chosen instance: loaded as soon as the instance is chosen (not after its permission sets),
+// with a visible status under the field: loading, the count, or the reason it is empty, and a Retry.
+const NB_BUILD = "via-flow-2026-12-28b"; // shown in the status line so a stale build can be recognised without a version bump
+let pcUserToken = 0;
+function pcUserStatus(text, { retry = false, locked = false } = {}) {
+  document.getElementById("pcUserStatus").textContent = text ? `${text} (build ${NB_BUILD})` : "";
+  document.getElementById("pcUserRetry").hidden = !retry;
+  const unlock = document.getElementById("pcUserUnlock");
+  unlock.hidden = !locked;
+  if (locked) renderUnlockForm(unlock); else unlock.innerHTML = "";
+}
+async function pcLoadUsers(baseUrl, { force = false } = {}) {
+  const token = ++pcUserToken;
+  const list = document.getElementById("pcUserList");
+  list.innerHTML = "";
+  if (!baseUrl) return pcUserStatus("");
+  if (force) pcUsers.delete(baseUrl);
+  if (!pcUsers.has(baseUrl)) {
+    pcUserStatus("Loading the IFS users…");
+    const timeout = new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: "No answer after 60 seconds." }), 60000));
+    let response;
+    try { response = await Promise.race([send({ type: "PC_TARGETS", baseUrl }), timeout]); } catch (e) { response = { ok: false, error: e.message }; }
+    if (token !== pcUserToken) return; // another instance was picked meanwhile
+    if (!response || !response.ok) {
+      const why = !response ? "No answer from the extension."
+        : response.code === "NEEDS_MODULE_UPDATE" ? "The Flow module for this instance needs an update. Open the setup guide from Settings."
+        : response.code === "NOT_VIA_FLOW" ? "Not available through Flow yet."
+        : response.needsMasterPassword ? "The users could not be loaded because the saved credentials are locked."
+        : `Could not load the users: ${String(response.error || "unknown error").slice(0, 200)}`;
+      pcUserStatus(why, { retry: !response.needsMasterPassword, locked: !!response.needsMasterPassword });
+      if (response) pcHint(explainLocked(response));
+      return;
+    }
+    pcUsers.set(baseUrl, response.users);
+  }
+  if (token !== pcUserToken) return;
+  const users = pcUsers.get(baseUrl);
+  for (const u of users) list.append(new Option(u.name === u.id ? u.id : `${u.id} — ${u.name}`, u.id));
+  pcUserStatus(users.length ? `${users.length} IFS users loaded. Pick one, or type the ID.` : "IFS returned no active users. The IFS user behind the connection may not be allowed to read users. You can still type a user ID.", { retry: !users.length });
+}
+document.getElementById("pcUserRetry").addEventListener("click", () => pcLoadUsers(pcPicker && pcPicker.baseUrl(), { force: true }));
+
 function pcInitPicker() {
   if (pcPicker) return;
   pcPicker = renderPermissionPicker(document.getElementById("pcPicker"), {
-    send, onError: pcHint, emptySetsText: "No customer permission sets found.",
+    send, emptySetsText: "No customer permission sets found.",
+    onError: (text) => { pcHint(text); pcUserStatus(`The permission sets could not be loaded: ${String(text).slice(0, 200)}`); },
+    onInstance: (baseUrl) => pcLoadUsers(baseUrl),
     onChange: async (ready) => {
       if (!ready) pcHint("");
       pcModeChanged();
-      const baseUrl = pcPicker.baseUrl();
-      const list = document.getElementById("pcUserList");
-      list.innerHTML = "";
-      if (!ready || !baseUrl) return;
-      if (!pcUsers.has(baseUrl)) {
-        const response = await send({ type: "PC_TARGETS", baseUrl });
-        if (!response.ok) {
-          // Say it in the list itself (always visible), never an empty list without a reason.
-          const why = response.code === "NEEDS_MODULE_UPDATE" ? "The Flow module for this instance needs an update"
-            : response.code === "NOT_VIA_FLOW" ? "Not available through Flow yet"
-            : `Could not load the users: ${String(response.error || "unknown error").slice(0, 160)}`;
-          const o = new Option(why, "");
-          o.disabled = true;
-          list.append(o);
-          return pcHint(explainLocked(response));
-        }
-        pcUsers.set(baseUrl, response.users);
-      }
-      if (pcPicker.baseUrl() !== baseUrl) return; // another instance was picked meanwhile
-      for (const u of pcUsers.get(baseUrl)) list.append(new Option(u.name === u.id ? u.id : `${u.id} — ${u.name}`, u.id));
-      if (!pcUsers.get(baseUrl).length) {
-        const o = new Option("IFS returned no active users (the IFS user behind the connection may not be allowed to read users)", "");
-        o.disabled = true;
-        list.append(o);
-      }
     }
   });
 }
