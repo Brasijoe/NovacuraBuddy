@@ -1083,8 +1083,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           if (!userId) throw new Error(`Could not find your Flow user id (whoAmI fields: ${Object.keys(me).join(", ") || "none"}; token claims: ${Object.keys(claims).join(", ") || "none"}).`);
           return sendResponse({ ok: true, token, userId });
         }
-        case "CM_IFS_TOKEN": // Flow Classic Migration: an IFS token to read projection metadata for module generation
+        case "CM_IFS_TOKEN": { // Flow Classic Migration: an IFS token to read projection metadata for module generation
+          const via = await instanceStore.getInstance(message.baseUrl);
+          if (via && via.mode === "flow") throw Object.assign(new Error(`${via.name || message.baseUrl} is connected via Flow. Flow Classic Migration reads IFS from the page itself and is not available through Flow yet.`), { code: "NOT_VIA_FLOW" });
           return sendResponse({ ok: true, token: await instanceStore.getIfsAuthToken(message.baseUrl, await masterKey()) });
+        }
         case "FT_ORGS":
           return sendResponse({ ok: true, orgs: await FlowTransfer.listOrganisations({ flowFetch: boundFlowFetch() }) });
         case "FT_PACKAGES":
