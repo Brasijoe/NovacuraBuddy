@@ -506,6 +506,9 @@
         <label class="fd-default"><input type="radio" name="pcMode" value="sets" /> Permission set(s) (tick above)</label>
         <input id="pcUser" list="pcUserList" placeholder="IFS user…" autocomplete="off" />
         <datalist id="pcUserList"></datalist>
+        <div id="pcUserStatus" class="list-count" aria-live="polite"></div>
+        <div id="pcUserUnlock" class="list-count" hidden></div>
+        <button id="pcUserRetry" class="btn-secondary" hidden>Retry</button>
         <button id="pcCompareBtn" class="btn-primary fd-scan-btn">Check permissions</button>
         <div id="pcCompareOut" hidden></div>
       </div>

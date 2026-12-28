@@ -151,6 +151,34 @@ function runAction(btn, busyLabel, action) {
     });
 }
 
+/** An inline "Credentials are locked" form with an Unlock button, for any place that cannot continue while the master key is locked
+ *  (the side panel's own unlock row can be out of sight when the header is retracted). After a successful unlock the usual
+ *  "ifs-unlocked" event is fired, so panels that failed while locked reload themselves. */
+function renderUnlockForm(container) {
+  container.innerHTML = "";
+  const note = document.createElement("div");
+  note.textContent = "Credentials are locked. Enter the master password to unlock them.";
+  const input = document.createElement("input");
+  input.type = "password";
+  input.placeholder = "Master password";
+  const button = document.createElement("button");
+  button.textContent = "Unlock";
+  const msg = document.createElement("span");
+  const go = async () => {
+    if (!input.value) { msg.textContent = " Enter the master password first."; return; }
+    button.disabled = true; msg.textContent = " Unlocking…";
+    const response = await send({ type: "UNLOCK", masterPassword: input.value });
+    input.value = ""; button.disabled = false;
+    if (!response || !response.ok) { msg.textContent = ` ${(response && response.error) || "Could not unlock."}`; return; }
+    msg.textContent = "";
+    if (typeof refreshLockStatus === "function") refreshLockStatus();
+    document.dispatchEvent(new Event("ifs-unlocked"));
+  };
+  button.addEventListener("click", go);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+  container.append(note, input, button, msg);
+}
+
 /** The text for a failed background response; a locked credential store gets the unlock hint. */
 function explainLocked(response) {
   return response.needsMasterPassword
