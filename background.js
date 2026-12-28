@@ -71,6 +71,42 @@ function logError(...args) { console.error(LOG_PREFIX, ...args); }
 
 const instanceStore = IfsInstances.createIfsInstanceStore({ local: chrome.storage.local, session: chrome.storage.session });
 globalThis.__recorderInstanceStore = instanceStore; // RecorderCapture lists instances from the shared store
+
+// One place decides how an IFS call is made. An instance set to "Via Flow" never gets a direct request: its calls to IFS go
+// through the Flow endpoint (FlowProxy.createFlowFetch), so every function that calls IFS works on both connection types and none
+// has to know which one is used. Calls to any other host (Flow, GitHub, ...) are untouched. Direct instances behave exactly as before.
+const nativeFetch = globalThis.fetch.bind(globalThis);
+const flowOriginCache = { at: 0, origins: new Map() };
+const flowFetchers = new Map();
+function resetFlowRouting() { flowOriginCache.at = 0; flowFetchers.clear(); }
+async function flowInstanceOfOrigin(origin) {
+  if (Date.now() - flowOriginCache.at > 5000) {
+    const list = await instanceStore.listInstances();
+    flowOriginCache.origins = new Map(list.filter((i) => i.mode === "flow").map((i) => { try { return [new URL(i.baseUrl).origin, i.baseUrl]; } catch { return null; } }).filter(Boolean));
+    flowOriginCache.at = Date.now();
+  }
+  return flowOriginCache.origins.get(origin) || null;
+}
+function flowFetchFor(baseUrl) {
+  if (!flowFetchers.has(baseUrl)) {
+    flowFetchers.set(baseUrl, FlowProxy.createFlowFetch({
+      getClient: async () => { // the key is read with the master key the user already unlocked in this session
+        const proxy = await instanceStore.getFlowProxy(baseUrl, await instanceStore.ensureMasterKey(async () => null));
+        if (!proxy || !proxy.url || !proxy.apiKey) throw new Error("This instance is set to Via Flow, but its endpoint or access key is missing. Set it up in Settings > Flow connection.");
+        return FlowProxy.createFlowProxyClient({ url: proxy.url, apiKey: proxy.apiKey });
+      }
+    }));
+  }
+  return flowFetchers.get(baseUrl);
+}
+globalThis.fetch = async (input, init) => {
+  const url = typeof input === "string" ? input : input && input.url;
+  let origin = null;
+  try { origin = new URL(url).origin; } catch { /* not an absolute URL: leave it alone */ }
+  const flowBase = origin && (await flowInstanceOfOrigin(origin));
+  if (!flowBase) return nativeFetch(input, init);
+  return flowFetchFor(flowBase)(url, init);
+};
 const githubSettings = GithubSettings.createGithubSettings(chrome.storage.local);
 const qrHistory = QrHistory.createQrHistory(chrome.storage.local);
 const qrService = QrService.createQrService({ instanceStore, settings: githubSettings, history: qrHistory, cacheStorage: chrome.storage.local });
@@ -786,6 +822,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         case "FP_SET_CONNECTION": {
           const key = message.apiKey ? await masterKey() : null;
           await instanceStore.setConnection(message.baseUrl, { mode: message.mode, flowProxy: message.url ? { url: String(message.url).trim() } : undefined, apiKey: message.apiKey }, key);
+          resetFlowRouting();
           return sendResponse({ ok: true });
         }
         case "FP_ADD_FLOW_INSTANCE": { // name + endpoint + key only: the IFS address comes from the endpoint's own answer
@@ -805,6 +842,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             await instanceStore.saveFlowInstance(origin, message.name);
             await instanceStore.setConnection(origin, { mode: "flow", flowProxy: { url }, apiKey: message.apiKey }, key);
           }
+          resetFlowRouting();
           return sendResponse({ ok: true, baseUrl: IfsInstances.normalizeBaseUrl(origin), ifsOrigin: origin, attached: !!existing, name: existing ? existing.name : message.name });
         }
         case "FP_PROBE": { // before anything is saved: which IFS does this endpoint reach? (address from the answer's @odata.context)
@@ -853,6 +891,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return sendResponse({ ok: true });
         case "DELETE_INSTANCE":
           await instanceStore.deleteInstance(message.baseUrl);
+          resetFlowRouting();
           return sendResponse({ ok: true });
         case "DISMISS_UNMATCHED_HOST": {
           // Remember the dismissal too, or the Tracker listener would re-add the host on its next IFS call.
