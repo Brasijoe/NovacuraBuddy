@@ -632,6 +632,7 @@
       </div>
       <div class="section-head"><h2>Setup assistant for the Flow endpoint</h2><span class="info-tip" data-tip="Creates in your Flow organisation, only what is missing: package NovacuraBuddy, module NbIfsProxy, the flow Buddy IFS Proxy Read, an automation of it, its deployment to the chosen environment and the webhook. Existing parts are never overwritten. An older module is reported, not changed. Needs an open Flow tab. The access key you create yourself in Flow (last step)."></span></div>
       <div class="instance-form">
+        <input id="fpPackage" value="NovacuraBuddy" aria-label="Package name" title="Flow package that holds the module, flow and automation" />
         <button id="fpCheck" class="btn-ghost">Check Flow</button>
         <ul id="fpState" class="instance-list"></ul>
         <select id="fpConnector" aria-label="IFS connector" hidden></select>

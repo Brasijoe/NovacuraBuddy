@@ -794,7 +794,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const flowFetch = boundFlowFetch();
           const [connectors, environments] = await Promise.all([FlowTransfer.listConnectors({ flowFetch, orgId }), FlowEnvironments.listEnvironments({ flowFetch, orgId })]);
           const envId = message.envId || (environments.find((e) => !e.isProduction && e.type === "test") || environments.find((e) => !e.isProduction) || {}).id;
-          const state = await FlowProxySetup.inspect({ flowFetch, orgId, envId });
+          const state = await FlowProxySetup.inspect({ flowFetch, orgId, envId, packageName: message.packageName || undefined });
           return sendResponse({ ok: true, orgId, connectors: connectors.filter((c) => /rest/i.test(c.type || "")), environments, envId, state: { ...state, moduleState: state.module.state } });
         }
         case "FP_SETUP_RUN": { // creates only what is missing, then stores the endpoint address on the instance
@@ -808,7 +808,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           if (!env) throw new Error("Choose the environment first.");
           if (env.isProduction && !message.confirmProduction) throw new Error("That is a production environment. Confirm it explicitly to deploy there.");
           const steps = [];
-          const result = await FlowProxySetup.run({ flowFetch, orgId, connector, envId: env.id, log: (m) => steps.push(m) });
+          const result = await FlowProxySetup.run({ flowFetch, orgId, connector, envId: env.id, packageName: message.packageName || undefined, log: (m) => steps.push(m) });
           if (result.webhookUrl) await instanceStore.setConnection(message.baseUrl, { mode: (await instanceStore.getInstance(message.baseUrl)).mode || "direct", flowProxy: { url: result.webhookUrl, orgId, packageId: result.packageId, connectorId: connector.id, envId: env.id } });
           return sendResponse({ ok: true, steps, needsUpdate: !!result.needsUpdate, webhookUrl: result.webhookUrl || null });
         }

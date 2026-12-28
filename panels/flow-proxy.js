@@ -76,7 +76,7 @@
     const st = r.state;
     const li = (t) => `<li>${t}</li>`;
     $("fpState").innerHTML = [
-      li(`Package NovacuraBuddy: ${st.packageId ? "exists" : "missing"}`),
+      li(`Package ${$("fpPackage").value.trim()}: ${st.packageId ? "exists" : "missing"}`),
       li(`Module NbIfsProxy: ${{ missing: "missing", current: "up to date", outdated: "OLDER than this Buddy's (not changed by the setup)", unknown: "could not be compared" }[st.moduleState]}`),
       li(`Flow: ${st.component ? "exists" : "missing"}`),
       li(`Automation: ${st.automation ? "exists" : "missing"}`),
@@ -94,14 +94,14 @@
   });
 
   $("fpCheck").addEventListener("click", (e) => runAction(e.target, "Checking...", async () => {
-    const r = await actionOrShowError({ type: "FP_SETUP_STATE", envId: setup ? $("fpEnv").value : undefined });
+    const r = await actionOrShowError({ type: "FP_SETUP_STATE", packageName: $("fpPackage").value.trim(), envId: setup ? $("fpEnv").value : undefined });
     if (r) renderState(r);
   }));
 
   $("fpRun").addEventListener("click", (e) => runAction(e.target, "Setting up...", async () => {
     const i = selected();
     if (!i) { showError("Select an IFS instance first."); return; }
-    const r = await actionOrShowError({ type: "FP_SETUP_RUN", baseUrl: i.baseUrl, connectorId: $("fpConnector").value, envId: $("fpEnv").value, confirmProduction: $("fpProd").checked });
+    const r = await actionOrShowError({ type: "FP_SETUP_RUN", packageName: $("fpPackage").value.trim(), baseUrl: i.baseUrl, connectorId: $("fpConnector").value, envId: $("fpEnv").value, confirmProduction: $("fpProd").checked });
     if (!r) return;
     $("fpLog").textContent = r.steps.join("\n");
     $("fpKeyHelp").hidden = !r.webhookUrl;
