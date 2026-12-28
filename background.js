@@ -71,6 +71,42 @@ function logError(...args) { console.error(LOG_PREFIX, ...args); }
 
 const instanceStore = IfsInstances.createIfsInstanceStore({ local: chrome.storage.local, session: chrome.storage.session });
 globalThis.__recorderInstanceStore = instanceStore; // RecorderCapture lists instances from the shared store
+
+// One place decides how an IFS call is made. An instance set to "Via Flow" never gets a direct request: its calls to IFS go
+// through the Flow endpoint (FlowProxy.createFlowFetch), so every function that calls IFS works on both connection types and none
+// has to know which one is used. Calls to any other host (Flow, GitHub, ...) are untouched. Direct instances behave exactly as before.
+const nativeFetch = globalThis.fetch.bind(globalThis);
+const flowOriginCache = { at: 0, origins: new Map() };
+const flowFetchers = new Map();
+function resetFlowRouting() { flowOriginCache.at = 0; flowFetchers.clear(); }
+async function flowInstanceOfOrigin(origin) {
+  if (Date.now() - flowOriginCache.at > 5000) {
+    const list = await instanceStore.listInstances();
+    flowOriginCache.origins = new Map(list.filter((i) => i.mode === "flow").map((i) => { try { return [new URL(i.baseUrl).origin, i.baseUrl]; } catch { return null; } }).filter(Boolean));
+    flowOriginCache.at = Date.now();
+  }
+  return flowOriginCache.origins.get(origin) || null;
+}
+function flowFetchFor(baseUrl) {
+  if (!flowFetchers.has(baseUrl)) {
+    flowFetchers.set(baseUrl, FlowProxy.createFlowFetch({
+      getClient: async () => { // the key is read with the master key the user already unlocked in this session
+        const proxy = await instanceStore.getFlowProxy(baseUrl, await instanceStore.ensureMasterKey(async () => null));
+        if (!proxy || !proxy.url || !proxy.apiKey) throw new Error("This instance is set to Via Flow, but its endpoint or access key is missing. Set it up in Settings > Flow connection.");
+        return FlowProxy.createFlowProxyClient({ url: proxy.url, apiKey: proxy.apiKey });
+      }
+    }));
+  }
+  return flowFetchers.get(baseUrl);
+}
+globalThis.fetch = async (input, init) => {
+  const url = typeof input === "string" ? input : input && input.url;
+  let origin = null;
+  try { origin = new URL(url).origin; } catch { /* not an absolute URL: leave it alone */ }
+  const flowBase = origin && (await flowInstanceOfOrigin(origin));
+  if (!flowBase) return nativeFetch(input, init);
+  return flowFetchFor(flowBase)(url, init);
+};
 const githubSettings = GithubSettings.createGithubSettings(chrome.storage.local);
 const qrHistory = QrHistory.createQrHistory(chrome.storage.local);
 const qrService = QrService.createQrService({ instanceStore, settings: githubSettings, history: qrHistory, cacheStorage: chrome.storage.local });
@@ -786,6 +822,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         case "FP_SET_CONNECTION": {
           const key = message.apiKey ? await masterKey() : null;
           await instanceStore.setConnection(message.baseUrl, { mode: message.mode, flowProxy: message.url ? { ...(message.flowProxyMeta || {}), url: String(message.url).trim() } : undefined, apiKey: message.apiKey }, key);
+          resetFlowRouting();
           return sendResponse({ ok: true });
         }
         case "FP_ADD_FLOW_INSTANCE": { // name + endpoint + key only: the IFS address comes from the endpoint's own answer
@@ -805,6 +842,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             await instanceStore.saveFlowInstance(origin, message.name);
             await instanceStore.setConnection(origin, { mode: "flow", flowProxy: { ...(message.flowProxyMeta || {}), url }, apiKey: message.apiKey }, key);
           }
+          resetFlowRouting();
           return sendResponse({ ok: true, baseUrl: IfsInstances.normalizeBaseUrl(origin), ifsOrigin: origin, attached: !!existing, name: existing ? existing.name : message.name });
         }
         case "FP_PROBE": { // before anything is saved: which IFS does this endpoint reach? (address from the answer's @odata.context)
@@ -850,15 +888,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           if (!env) throw new Error("Choose the environment first.");
           if (env.isProduction && !message.confirmProduction) throw new Error("That is a production environment. Confirm it explicitly to deploy there.");
           const steps = [];
-          const result = await FlowProxySetup.run({ flowFetch, orgId, connector, envId: env.id, packageName: message.packageName || undefined, log: (m) => steps.push(m), progress: (p) => { try { chrome.runtime.sendMessage({ type: "FP_PROGRESS", runId: message.runId, ...p }, () => void chrome.runtime.lastError); } catch { /* no wizard open */ } } });
+          const result = await FlowProxySetup.run({ flowFetch, orgId, connector, envId: env.id, packageName: message.packageName || undefined, updateModule: !!message.updateModule, log: (m) => steps.push(m), progress: (p) => { try { chrome.runtime.sendMessage({ type: "FP_PROGRESS", runId: message.runId, ...p }, () => void chrome.runtime.lastError); } catch { /* no wizard open */ } } });
           // The endpoint is stored on an instance only by the guide's last step, after the endpoint has been probed.
-          return sendResponse({ ok: true, steps, needsUpdate: !!result.needsUpdate, connectorMismatch: result.connectorMismatch || null, meta: { orgId, packageId: result.packageId, connectorId: connector.id, envId: env.id }, webhookUrl: result.connectorMismatch ? null : (result.webhookUrl || null) });
+          return sendResponse({ ok: true, steps, needsUpdate: !!result.needsUpdate, updated: !!result.updated, connectorMismatch: result.connectorMismatch || null, meta: { orgId, packageId: result.packageId, connectorId: connector.id, envId: env.id }, webhookUrl: result.connectorMismatch ? null : (result.webhookUrl || null) });
         }
         case "RENAME_INSTANCE":
           await instanceStore.renameInstance(message.baseUrl, message.name);
           return sendResponse({ ok: true });
         case "DELETE_INSTANCE":
           await instanceStore.deleteInstance(message.baseUrl);
+          resetFlowRouting();
           return sendResponse({ ok: true });
         case "DISMISS_UNMATCHED_HOST": {
           // Remember the dismissal too, or the Tracker listener would re-add the host on its next IFS call.
@@ -1050,8 +1089,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           if (!userId) throw new Error(`Could not find your Flow user id (whoAmI fields: ${Object.keys(me).join(", ") || "none"}; token claims: ${Object.keys(claims).join(", ") || "none"}).`);
           return sendResponse({ ok: true, token, userId });
         }
-        case "CM_IFS_TOKEN": // Flow Classic Migration: an IFS token to read projection metadata for module generation
+        case "CM_IFS_TOKEN": { // Flow Classic Migration: an IFS token to read projection metadata for module generation
+          const via = await instanceStore.getInstance(message.baseUrl);
+          if (via && via.mode === "flow") throw Object.assign(new Error(`${via.name || message.baseUrl} is connected via Flow. Flow Classic Migration reads IFS from the page itself and is not available through Flow yet.`), { code: "NOT_VIA_FLOW" });
           return sendResponse({ ok: true, token: await instanceStore.getIfsAuthToken(message.baseUrl, await masterKey()) });
+        }
         case "FT_ORGS":
           return sendResponse({ ok: true, orgs: await FlowTransfer.listOrganisations({ flowFetch: boundFlowFetch() }) });
         case "FT_PACKAGES":

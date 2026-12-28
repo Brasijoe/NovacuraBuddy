@@ -168,12 +168,12 @@
   }
   let runId = null;
   chrome.runtime.onMessage.addListener((m) => { if (m && m.type === "FP_PROGRESS" && m.runId === runId && partState[m.part]) { partState[m.part] = { status: m.status, detail: m.detail, service: m.service }; drawParts(); } });
-  async function run() {
+  async function run(updateModule) {
     const btn = $("fsRun");
     btn.hidden = false; btn.disabled = true; btn.textContent = "Setting up…"; $("fsRunErr").hidden = true; $("fsRunMsg").textContent = "Please keep this window and your Flow tab open.";
     S.failed = null; render();
     resetParts(); runId = `${Date.now()}-${Math.random().toString(36).slice(2)}`; // only this run's progress is shown
-    const r = await send({ type: "FP_SETUP_RUN", runId, orgId: S.orgId, packageName: S.pkg, connectorId: S.connector.id, envId: S.env.id, confirmProduction: !!$("fsProd").checked });
+    const r = await send({ type: "FP_SETUP_RUN", runId, updateModule: updateModule === true || undefined, orgId: S.orgId, packageName: S.pkg, connectorId: S.connector.id, envId: S.env.id, confirmProduction: !!$("fsProd").checked });
     btn.disabled = false; btn.textContent = "Start setup"; $("fsRunMsg").textContent = "";
     const failedPart = PARTS.find(([k]) => partState[k].status === "failed");
     if (!r.ok || failedPart) {
@@ -190,7 +190,14 @@
       el.innerHTML = `<div><strong>The flow in Flow uses another connector.</strong></div><div>The flow in Flow already uses the connector <strong>${esc(r.connectorMismatch.existing.name)}</strong>, you chose <strong>${esc(r.connectorMismatch.chosen.name)}</strong>. Nothing was changed. Use a new package name (step 1) or change the connector in the flow by hand.</div>`;
       return;
     }
-    if (r.needsUpdate) { S.failed = 3; render(); const el = $("fsRunErr"); el.hidden = false; el.innerHTML = "<div><strong>The module in Flow is older than this Buddy's.</strong></div><div>Nothing was changed. Ask whoever maintains the module to update it, then start again from step 1.</div>"; return; }
+    if (r.needsUpdate) {
+      S.failed = 3; render(); btn.hidden = true;
+      const el = $("fsRunErr"); el.hidden = false;
+      el.innerHTML = `<div><strong>The Flow module is older than this Buddy needs.</strong></div><div>Update it. Nothing is deleted: the connector, the webhook address and the access key stay.</div><div><button class="btn-primary" id="fsUpdateModule">Update the module</button></div>`;
+      el.querySelector("#fsUpdateModule").addEventListener("click", () => run(true));
+      return;
+    }
+    if (r.updated) { S.webhookUrl = r.webhookUrl; S.meta = r.meta; PARTS.forEach(([k]) => { partState[k] = { status: "found" }; }); partState.module = { status: "committed", detail: "updated now" }; drawParts(); finish(3, "module updated"); $("fsUrl").value = r.webhookUrl || $("fsUrl").value; return; }
     if (!r.webhookUrl) { S.failed = 3; render(); errorBox($("fsRunErr"), "The webhook address is missing.", "Flow did not return a webhook address for the automation.", "fsRunRetry").addEventListener("click", run); return; }
     S.webhookUrl = r.webhookUrl; S.meta = r.meta;
     const vals = PARTS.map(([k]) => partState[k].status);

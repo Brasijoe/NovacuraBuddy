@@ -123,7 +123,14 @@ function pcInitPicker() {
       if (!ready || !baseUrl) return;
       if (!pcUsers.has(baseUrl)) {
         const response = await send({ type: "PC_TARGETS", baseUrl });
-        if (!response.ok) return pcHint(explainLocked(response));
+        if (!response.ok) {
+          if (response.code === "NOT_VIA_FLOW") { // say it in the list itself, not only in the hint
+            const o = new Option("Not available through Flow yet", "");
+            o.disabled = true;
+            list.append(o);
+          }
+          return pcHint(explainLocked(response));
+        }
         pcUsers.set(baseUrl, response.users);
       }
       if (pcPicker.baseUrl() !== baseUrl) return; // another instance was picked meanwhile
