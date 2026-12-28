@@ -791,10 +791,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           if (existing && !message.attachToExisting) { // nothing saved: the caller offers to add the Flow connection to that instance
             return sendResponse({ ok: true, needsChoice: true, existingName: existing.name, baseUrl: IfsInstances.normalizeBaseUrl(existing.baseUrl), ifsOrigin: origin });
           }
-          if (existing) await instanceStore.setConnection(existing.baseUrl, { mode: message.mode === "direct" ? "direct" : "flow", flowProxy: { url }, apiKey: message.apiKey }, key);
+          if (existing) await instanceStore.setConnection(existing.baseUrl, { mode: message.mode === "direct" ? "direct" : "flow", flowProxy: { ...(message.flowProxyMeta || {}), url }, apiKey: message.apiKey }, key);
           else {
             await instanceStore.saveFlowInstance(origin, message.name);
-            await instanceStore.setConnection(origin, { mode: "flow", flowProxy: { url }, apiKey: message.apiKey }, key);
+            await instanceStore.setConnection(origin, { mode: "flow", flowProxy: { ...(message.flowProxyMeta || {}), url }, apiKey: message.apiKey }, key);
           }
           return sendResponse({ ok: true, baseUrl: IfsInstances.normalizeBaseUrl(origin), ifsOrigin: origin, attached: !!existing, name: existing ? existing.name : message.name });
         }

@@ -1,8 +1,7 @@
 // Setup guide for IFS access via Flow: its own window, one step at a time, live feedback per part.
 (() => {
   const $ = (id) => document.getElementById(id);
-  const startBaseUrl = new URLSearchParams(location.search).get("baseUrl") || "";
-  const send = (m) => new Promise((res) => chrome.runtime.sendMessage(m, (r) => res(chrome.runtime.lastError || !r ? { ok: false, error: (chrome.runtime.lastError && chrome.runtime.lastError.message) || "No answer from Buddy's background page." } : r)));
+    const send = (m) => new Promise((res) => chrome.runtime.sendMessage(m, (r) => res(chrome.runtime.lastError || !r ? { ok: false, error: (chrome.runtime.lastError && chrome.runtime.lastError.message) || "No answer from Buddy's background page." } : r)));
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const steps = [...document.querySelectorAll(".fs-step")];
   const S = { instances: [], inst: null, meta: null, nameEdited: false, orgId: null, orgName: "", check: null, connector: null, env: null, webhookUrl: null, pkg: "NovacuraBuddy", reached: 1, done: new Set(), failed: null };
@@ -65,8 +64,8 @@
   async function loadInstances() {
     const r = await send({ type: "LIST_INSTANCES" });
     S.instances = r.ok ? r.instances : [];
-    $("fsInst").innerHTML = S.instances.map((i) => `<option value="${esc(i.baseUrl)}">${esc(i.name)} (${esc(i.baseUrl)})</option>`).join("") + '<option value="__new__">New instance…</option>';
-    $("fsInst").value = S.instances.some((i) => i.baseUrl === startBaseUrl) ? startBaseUrl : "__new__";
+    $("fsInst").innerHTML = '<option value="">Choose an instance…</option>' + S.instances.map((i) => `<option value="${esc(i.baseUrl)}">${esc(i.name)} (${esc(i.baseUrl)})</option>`).join("") + '<option value="__new__">New instance…</option>';
+    $("fsInst").value = ""; // never preselected: the guide writes to the instance the user names here
     onInst();
   }
   $("fsInst").addEventListener("change", onInst);
@@ -99,7 +98,7 @@
   const found = (cls, icon, text, detail) => `<li class="fs-${cls}"><span class="fs-ico">${icon}</span><span>${esc(text)}${detail ? ` <span class="fs-detail">${esc(detail)}</span>` : ""}</span></li>`;
   async function check() {
     S.pkg = $("fsPackage").value.trim() || "NovacuraBuddy";
-    if (!S.inst) { $("fsCheckMsg").textContent = "Choose the IFS instance first."; return; }
+    if (!S.inst) { $("fsCheckMsg").textContent = "Choose the IFS instance (or New instance) first: the guide saves the endpoint on it."; return; }
     if (S.inst.isNew && !S.inst.name) { $("fsCheckMsg").textContent = "Give the new instance a name first."; return; }
     if (!S.orgId) { $("fsCheckMsg").textContent = "Choose the Flow organisation first."; return; }
     const btn = $("fsCheck");
@@ -223,36 +222,44 @@
     }
     const granted = await new Promise((res) => chrome.permissions.request({ origins: [origin] }, res));
     if (!granted) { S.failed = 5; render(); errorBox(err, "Permission was not granted.", `Buddy needs permission to call ${origin}. Click Save and test again and allow it.`, null); done(); return; }
-    // 1. ask the endpoint which IFS it reaches, before anything is saved
-    const probe = await send({ type: "FP_PROBE", url, apiKey: key });
-    if (!probe.ok) {
-      S.failed = 5; render();
-      const rejected = /\b(401|403)\b|access ?key/i.test(probe.error || "");
-      const b = errorBox(err, rejected ? "The endpoint did not accept the key." : "The endpoint did not answer.", probe.error || "", "fsSaveRetry", "Try again");
-      if (rejected) err.querySelector("div:nth-child(2)").textContent = `Check that the key was created for package ${S.pkg} and environment ${S.env ? S.env.name : "(the one you chose)"}, and that you pasted all of it. Nothing was saved.`;
-      b.addEventListener("click", save); done(); return;
-    }
-    if (!probe.ifsOrigin) { S.failed = 5; render(); errorBox(err, "The endpoint did not say which IFS it reaches.", "The answer carried no IFS address. Nothing was saved.", null); done(); return; }
-    const same = (a, b) => { try { return new URL(a).origin.toLowerCase() === new URL(b).origin.toLowerCase(); } catch { return false; } };
     let target = S.inst;
+    const same = (a, b) => { try { return new URL(a).origin.toLowerCase() === new URL(b).origin.toLowerCase(); } catch { return false; } };
+    const fail = (head, raw, retry) => { S.failed = 5; render(); const b = errorBox(err, head, raw, retry ? "fsSaveRetry" : null, retry); if (b) b.addEventListener("click", save); done(); };
     if (S.inst.isNew) {
-      const dup = S.instances.find((i) => same(i.baseUrl, probe.ifsOrigin));
-      if (dup) { target = { ...dup }; S.inst = target; showInst(); }
-      else {
-        const created = await send({ type: "FP_SAVE_INSTANCE", baseUrl: probe.ifsOrigin, name: S.inst.name });
-        if (!created.ok) { S.failed = 5; render(); errorBox(err, "The new instance could not be created.", created.error || "", "fsSaveRetry", "Try again").addEventListener("click", save); done(); return; }
-        target = { name: S.inst.name, baseUrl: probe.ifsOrigin };
-        S.inst = target; showInst();
+      // the endpoint tells which IFS it reaches; Buddy creates the instance with that address
+      const r = await send({ type: "FP_ADD_FLOW_INSTANCE", name: S.inst.name, url, apiKey: key, flowProxyMeta: S.meta || undefined, attachToExisting: S.attach || undefined, mode: S.attach });
+      if (!r.ok) { fail("The instance could not be created.", r.error || "", "Try again"); return; }
+      if (r.needsChoice) {
+        S.failed = 5; render(); done();
+        err.hidden = false;
+        err.innerHTML = `<div><strong>This endpoint reaches the existing instance ${esc(r.existingName)}</strong> (${esc(r.baseUrl)}).</div><div>Add the Flow connection to it? You can then choose Direct or Via Flow. Nothing was saved yet.</div><div class="fs-actions"><button class="btn-primary" id="fsAttachFlow">Add it and use Via Flow</button><button class="btn-ghost" id="fsAttachDirect">Add it, keep Direct for now</button></div>`;
+        err.querySelector("#fsAttachFlow").addEventListener("click", () => { S.attach = "flow"; save(); });
+        err.querySelector("#fsAttachDirect").addEventListener("click", () => { S.attach = "direct"; save(); });
+        return;
       }
-    } else if (!same(S.inst.baseUrl, probe.ifsOrigin)) {
-      S.failed = 5; render();
-      const el = err; el.hidden = false;
-      el.innerHTML = `<div><strong>Wrong instance.</strong> This endpoint reaches <strong>${esc(probe.ifsOrigin)}</strong>, but the instance <strong>${esc(S.inst.name)}</strong> is <strong>${esc(S.inst.baseUrl)}</strong>. Nothing was saved.</div><div>Go back to step 1 and choose the matching instance or "New instance", or check that the connector in step 2 belongs to this IFS.</div>`;
-      done(); return;
+      S.attach = null;
+      target = { name: r.name, baseUrl: r.baseUrl };
+      S.inst = target; showInst();
+      if (r.attached && target.mode === undefined) target.mode = "attached";
+    } else {
+      // an existing instance: the endpoint must reach exactly this IFS
+      const probe = await send({ type: "FP_PROBE", url, apiKey: key });
+      if (!probe.ok) {
+        const rejected = /\b(401|403)\b|access ?key/i.test(probe.error || "");
+        S.failed = 5; render();
+        const b = errorBox(err, rejected ? "The endpoint did not accept the key." : "The endpoint did not answer.", probe.error || "", "fsSaveRetry", "Try again");
+        if (rejected) err.querySelector("div:nth-child(2)").textContent = `Check that the key was created for package ${S.pkg} and environment ${S.env ? S.env.name : "(the one you chose)"}, and that you pasted all of it. Nothing was saved.`;
+        b.addEventListener("click", save); done(); return;
+      }
+      if (!probe.ifsOrigin) { fail("The endpoint did not say which IFS it reaches.", "The answer carried no IFS address. Nothing was saved. Update the NbIfsProxy module in Flow."); return; }
+      if (!same(S.inst.baseUrl, probe.ifsOrigin)) {
+        S.failed = 5; render(); err.hidden = false;
+        err.innerHTML = `<div><strong>Wrong instance.</strong> This endpoint reaches <strong>${esc(probe.ifsOrigin)}</strong>, but the instance <strong>${esc(S.inst.name)}</strong> is <strong>${esc(S.inst.baseUrl)}</strong>. Nothing was saved.</div><div>Go back to step 1 and choose the matching instance or "New instance", or check that the connector in step 2 belongs to this IFS.</div>`;
+        done(); return;
+      }
+      const saved = await send({ type: "FP_SET_CONNECTION", baseUrl: target.baseUrl, mode: "flow", url, apiKey: key, flowProxyMeta: S.meta || undefined });
+      if (!saved.ok) { fail("The key could not be saved.", saved.error, "Try again"); return; }
     }
-    // 2. save the connection on the verified instance
-    const saved = await send({ type: "FP_SET_CONNECTION", baseUrl: target.baseUrl, mode: "flow", url, apiKey: key, flowProxyMeta: S.meta || undefined });
-    if (!saved.ok) { S.failed = 5; render(); errorBox(err, "The key could not be saved.", saved.error, "fsSaveRetry", "Try again").addEventListener("click", save); done(); return; }
     const t = await send({ type: "FP_TEST", baseUrl: target.baseUrl });
     done();
     if (!t.ok) {

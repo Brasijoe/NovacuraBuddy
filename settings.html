@@ -84,9 +84,15 @@
           <details>
             <summary>Add an instance that has no direct IFS access</summary>
             <div class="instance-form">
-              <input id="fpNewName" placeholder="Name" />
-              <input id="fpNewUrl" placeholder="https://ifs.example.com" />
-              <button id="fpAdd" class="btn-ghost">Add (Flow only)</button>
+              <p class="list-count">Only the endpoint is needed: Buddy reads which IFS it reaches from the endpoint's answer, so you do not type the IFS address.</p>
+              <input id="fpNewName" placeholder="Name of the instance" />
+              <input id="fpNewUrl" placeholder="Endpoint address (https://run.novacura.com/...)" />
+              <input id="fpNewKey" type="password" placeholder="Access key" autocomplete="off" />
+              <div class="search-row"><button id="fpAdd" class="btn-ghost">Add (Flow only)</button><span id="fpAddMsg" class="list-count"></span></div>
+              <div id="fpAddChoice" class="fs-choice" hidden>
+                <p id="fpAddChoiceText" class="list-count"></p>
+                <div class="search-row"><button id="fpAttachFlow" class="btn-primary">Add it and use Via Flow</button><button id="fpAttachDirect" class="btn-ghost">Add it, keep Direct</button><button id="fpAttachCancel" class="btn-ghost">Cancel</button></div>
+              </div>
             </div>
           </details>
         </div>
