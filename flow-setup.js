@@ -1,0 +1,191 @@
+// Setup guide for IFS access via Flow: its own window, one step at a time, live feedback per part.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const baseUrl = new URLSearchParams(location.search).get("baseUrl") || "";
+  const send = (m) => new Promise((res) => chrome.runtime.sendMessage(m, (r) => res(chrome.runtime.lastError || !r ? { ok: false, error: (chrome.runtime.lastError && chrome.runtime.lastError.message) || "No answer from Buddy's background page." } : r)));
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const steps = [...document.querySelectorAll(".fs-step")];
+  const S = { check: null, connector: null, env: null, webhookUrl: null, pkg: "NovacuraBuddy", reached: 1, done: new Set(), failed: null };
+
+  /** Plain words for the typical failures; the raw text always stays under Details. */
+  function explain(raw) {
+    const m = String(raw || "");
+    if (/No Novacura Flow session|open or interact/i.test(m)) return ["Buddy has no Flow session yet.", "Open a Flow page in this browser (a flow in the Designer, for example), click once on it, then try again."];
+    if (/Flow organi[sz]ation|Open a Flow Designer or Flow page once/i.test(m)) return ["Buddy does not know your Flow organisation yet.", "Open any flow in the Designer once, then try again."];
+    if (/\b(401|403)\b|unauthori[sz]ed|forbidden/i.test(m)) return ["Flow refused the request.", "Your Flow session may have expired, or your Flow account may not be allowed to do this. Reload the Flow page, sign in again, then try again."];
+    if (/\b5\d\d\b/.test(m)) return ["Flow reported a problem on its side.", "Wait a minute and try again."];
+    if (/failed to fetch|networkerror|network/i.test(m)) return ["Buddy could not reach Flow.", "Check your internet connection and that the Flow page is still open, then try again."];
+    return ["Flow answered with an error.", "Try again. Parts that were already created are found again and skipped, so nothing is created twice. If it keeps failing, send the details to whoever supports Buddy."];
+  }
+  function errorBox(el, headline, raw, retryBtnId, retryLabel) {
+    const [what, todo] = explain(raw);
+    el.hidden = false;
+    el.innerHTML = `<div><strong>${esc(headline)}</strong> ${esc(what)}</div><div>${esc(todo)}</div>` +
+      (retryBtnId ? `<div><button class="btn-primary" id="${retryBtnId}">${esc(retryLabel || "Try again")}</button></div>` : "") +
+      `<details><summary>Details</summary><pre>${esc(raw)}</pre></details>`;
+    return retryBtnId ? el.querySelector("#" + retryBtnId) : null;
+  }
+
+  function render() {
+    steps.forEach((el, idx) => {
+      const n = idx + 1, locked = n > S.reached, done = S.done.has(n), failed = S.failed === n;
+      el.classList.toggle("is-locked", locked);
+      el.classList.toggle("is-done", done && !failed);
+      el.classList.toggle("is-failed", failed);
+      el.classList.toggle("is-active", n === S.open && !locked);
+      el.classList.toggle("is-open", n === S.open && !locked);
+      el.querySelector(".fs-num").textContent = failed ? "!" : done ? "✓" : String(n);
+      const sum = el.querySelector(".fs-sum");
+      if (locked) sum.textContent = `finish step ${n - 1} first`; else if (!done) sum.textContent = "";
+    });
+  }
+  function open(n) { S.open = n; S.reached = Math.max(S.reached, n); render(); }
+  function finish(n, summary) {
+    S.done.add(n); if (S.failed === n) S.failed = null;
+    steps[n - 1].querySelector(".fs-sum").textContent = summary;
+    open(n + 1);
+  }
+  steps.forEach((el, idx) => el.querySelector(".fs-step-head").addEventListener("click", () => { if (idx + 1 <= S.reached) open(idx + 1); }));
+
+  // ---- step 1: check
+  const found = (cls, icon, text, detail) => `<li class="fs-${cls}"><span class="fs-ico">${icon}</span><span>${esc(text)}${detail ? ` <span class="fs-detail">${esc(detail)}</span>` : ""}</span></li>`;
+  async function check() {
+    S.pkg = $("fsPackage").value.trim() || "NovacuraBuddy";
+    const btn = $("fsCheck");
+    btn.disabled = true; btn.textContent = "Checking Flow…";
+    $("fsCheckMsg").textContent = "Reading your Flow organisation (read only)…";
+    $("fsCheckErr").hidden = true;
+    const r = await send({ type: "FP_SETUP_STATE", packageName: S.pkg, envId: S.env || undefined });
+    btn.disabled = false; btn.textContent = "Check Flow"; $("fsCheckMsg").textContent = "";
+    if (!r.ok) { S.failed = 1; render(); const b = errorBox($("fsCheckErr"), "The check did not work.", r.error, "fsCheckRetry"); b.addEventListener("click", check); return; }
+    S.failed = null; S.check = r;
+    const st = r.state, envName = (r.environments.find((e) => e.id === r.envId) || {}).name || "the environment";
+    const mod = st.moduleState;
+    const items = [
+      st.packageId ? found("ok", "✓", `Package ${S.pkg}`, "exists") : found("warn", "+", `Package ${S.pkg}`, "missing, Buddy will create it"),
+      mod === "current" ? found("ok", "✓", "Module NbIfsProxy", "exists and is up to date")
+        : mod === "missing" ? found("warn", "+", "Module NbIfsProxy", "missing, Buddy will create it")
+        : mod === "outdated" ? found("bad", "!", "Module NbIfsProxy", "exists but is older than this Buddy's")
+        : found("warn", "?", "Module NbIfsProxy", "exists, could not be compared"),
+      st.component ? found("ok", "✓", "Flow “Buddy IFS Proxy Read”", "exists") : found("warn", "+", "Flow “Buddy IFS Proxy Read”", "missing, Buddy will create it"),
+      st.automation ? found("ok", "✓", "Automation", "exists") : found("warn", "+", "Automation", "missing, Buddy will create, commit and deploy it"),
+      st.webhookUrl ? found("ok", "✓", `Webhook (${envName})`, "is on") : found("warn", "+", `Webhook (${envName})`, "is off, Buddy will switch it on")
+    ];
+    $("fsFound").innerHTML = items.join("");
+    if (mod === "outdated") {
+      S.failed = 1; render();
+      const el = $("fsCheckErr"); el.hidden = false;
+      el.innerHTML = "<div><strong>The module in Flow is older than this Buddy's.</strong></div><div>Buddy never changes an existing module on its own, so the setup stops here. Ask whoever maintains the NbIfsProxy module in this package to update it, or use another package name above and check again.</div>";
+      return;
+    }
+    const missing = items.filter((x) => x.includes("fs-warn")).length;
+    $("fsConnector").innerHTML = r.connectors.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+    const ifsConn = r.connectors.find((c) => /ifs/i.test(c.name)); if (ifsConn) $("fsConnector").value = ifsConn.id;
+    $("fsEnv").innerHTML = r.environments.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}${e.isProduction ? " (production)" : ""}</option>`).join("");
+    $("fsEnv").value = r.envId; onEnv();
+    finish(1, missing ? `${items.length - missing} of ${items.length} exist` : "everything exists");
+  }
+  $("fsCheck").addEventListener("click", check);
+
+  // ---- step 2: choose
+  function onEnv() { const e = S.check && S.check.environments.find((x) => x.id === $("fsEnv").value); $("fsProdRow").hidden = !(e && e.isProduction); }
+  $("fsEnv").addEventListener("change", onEnv);
+  $("fsChosen").addEventListener("click", () => {
+    const e = S.check.environments.find((x) => x.id === $("fsEnv").value);
+    if (e && e.isProduction && !$("fsProd").checked) { $("fsChosenMsg").textContent = "Tick the box above to confirm that you want to deploy to production."; return; }
+    $("fsChosenMsg").textContent = "";
+    S.connector = S.check.connectors.find((c) => c.id === $("fsConnector").value); S.env = e;
+    if (!S.connector) { $("fsChosenMsg").textContent = "No IFS connector found in Flow. Create one in Flow first, then check again."; return; }
+    $("fsKeyPkg").textContent = S.pkg; $("fsKeyEnv").textContent = e.name;
+    resetParts();
+    finish(2, `${S.connector.name} · ${e.name}`);
+  });
+
+  // ---- step 3: create (live)
+  const PARTS = [["package", "Package"], ["module", "Module NbIfsProxy"], ["flow", "Flow “Buddy IFS Proxy Read”"], ["automation", "Automation"], ["deploy", "Commit and deploy"], ["webhook", "Webhook"]];
+  const WORDS = { found: ["ok", "✓", "already existed, left as it is"], created: ["ok", "✓", "created"], skipped: ["ok", "–", "skipped"], running: ["running", "◐", "working…"], pending: ["pending", "○", "waiting"] };
+  const partState = {};
+  function resetParts() { PARTS.forEach(([k]) => { partState[k] = { status: "pending" }; }); drawParts(); }
+  function drawParts() {
+    $("fsParts").innerHTML = PARTS.map(([k, label]) => {
+      const p = partState[k];
+      if (p.status === "failed") return found("bad", "✕", label, "failed");
+      const w = WORDS[p.status];
+      return found(w[0], w[1], label, p.status === "skipped" && p.detail ? p.detail : w[2]);
+    }).join("");
+  }
+  chrome.runtime.onMessage.addListener((m) => { if (m && m.type === "FP_PROGRESS" && partState[m.part]) { partState[m.part] = { status: m.status, detail: m.detail }; drawParts(); } });
+  async function run() {
+    const btn = $("fsRun");
+    btn.hidden = false; btn.disabled = true; btn.textContent = "Setting up…"; $("fsRunErr").hidden = true; $("fsRunMsg").textContent = "Please keep this window and your Flow tab open.";
+    S.failed = null; render();
+    const r = await send({ type: "FP_SETUP_RUN", packageName: S.pkg, baseUrl, connectorId: S.connector.id, envId: S.env.id, confirmProduction: !!$("fsProd").checked });
+    btn.disabled = false; btn.textContent = "Start setup"; $("fsRunMsg").textContent = "";
+    const failedPart = PARTS.find(([k]) => partState[k].status === "failed");
+    if (!r.ok || failedPart) {
+      S.failed = 3; render(); btn.hidden = true;
+      const raw = (failedPart && partState[failedPart[0]].detail) || r.error;
+      const b = errorBox($("fsRunErr"), failedPart ? `${failedPart[1]} could not be set up.` : "The setup stopped.", raw, "fsRunRetry", "Try again from here");
+      b.addEventListener("click", () => { resetParts(); run(); });
+      return;
+    }
+    if (r.needsUpdate) { S.failed = 3; render(); const el = $("fsRunErr"); el.hidden = false; el.innerHTML = "<div><strong>The module in Flow is older than this Buddy's.</strong></div><div>Nothing was changed. Ask whoever maintains the module to update it, then start again from step 1.</div>"; return; }
+    if (!r.webhookUrl) { S.failed = 3; render(); errorBox($("fsRunErr"), "The webhook address is missing.", "Flow did not return a webhook address for the automation.", "fsRunRetry").addEventListener("click", run); return; }
+    S.webhookUrl = r.webhookUrl;
+    const vals = PARTS.map(([k]) => partState[k].status);
+    finish(3, `${vals.filter((v) => v === "created").length} created, ${vals.filter((v) => v === "found").length} already there`);
+    $("fsUrl").value = r.webhookUrl;
+  }
+  $("fsRun").addEventListener("click", run);
+
+  // ---- step 4: key made by the user
+  chrome.tabs.query({ url: "https://build.novacura.com/*" }).then((t) => { if (t[0]) { const o = new URL(t[0].url).origin; $("fsFlowLink").href = o + "/"; $("fsFlowLink").textContent = o.replace("https://", ""); } }, () => {});
+  $("fsKeyMade").addEventListener("click", () => finish(4, "key created by you"));
+
+  // ---- step 5: save + test
+  async function save() {
+    const url = $("fsUrl").value.trim(), key = $("fsKey").value.trim();
+    const err = $("fsSaveErr"); err.hidden = true;
+    let origin;
+    try { origin = new URL(url).origin + "/*"; } catch { $("fsSaveMsg").textContent = "The endpoint address is not a valid URL."; return; }
+    if (!key) { $("fsSaveMsg").textContent = "Paste the access key from Flow first."; return; }
+    $("fsSaveMsg").textContent = "";
+    const btn = $("fsSave"); btn.disabled = true; btn.textContent = "Saving and testing…";
+    const done = () => { btn.disabled = false; btn.textContent = "Save and test"; };
+    const lock = await send({ type: "GET_LOCK_STATUS" });
+    if (lock.ok && lock.passwordSet && !lock.unlocked) {
+      $("fsPwRow").hidden = false;
+      if (!$("fsPw").value) { $("fsSaveMsg").textContent = "Enter your master password above: it encrypts the key."; done(); return; }
+      const u = await send({ type: "UNLOCK", masterPassword: $("fsPw").value });
+      if (!u.ok) { S.failed = 5; render(); errorBox(err, "The master password was not accepted.", u.error || "", null); done(); return; }
+    }
+    const granted = await new Promise((res) => chrome.permissions.request({ origins: [origin] }, res));
+    if (!granted) { S.failed = 5; render(); errorBox(err, "Permission was not granted.", `Buddy needs permission to call ${origin}. Click Save and test again and allow it.`, null); done(); return; }
+    const saved = await send({ type: "FP_SET_CONNECTION", baseUrl, mode: "flow", url, apiKey: key });
+    if (!saved.ok) { S.failed = 5; render(); errorBox(err, "The key could not be saved.", saved.error, "fsSaveRetry", "Try again").addEventListener("click", save); done(); return; }
+    const t = await send({ type: "FP_TEST", baseUrl });
+    done();
+    if (!t.ok) {
+      S.failed = 5; render();
+      const rejected = /\b(401|403)\b|access ?key/i.test(t.error || "");
+      const b = errorBox(err, rejected ? "The endpoint did not accept the key." : "The test call did not work.", t.error || "", "fsSaveRetry", "Test again");
+      if (rejected) err.querySelector("div:nth-child(2)").textContent = `Check that the key was created for package ${S.pkg} and environment ${S.env ? S.env.name : "(the one you chose)"}, and that you pasted all of it. The key is saved; you can paste a different one and press Save and test again.`;
+      b.addEventListener("click", save);
+      return;
+    }
+    S.failed = null; S.done.add(5); steps[4].querySelector(".fs-sum").textContent = "connected"; render();
+    $("fsDone").hidden = false;
+    $("fsDoneText").textContent = `This IFS instance now goes via Flow. The test call came back in ${t.ms} ms (IFS ${t.featureUpdate || "?"} / ${t.serviceUpdate || "?"}), read through Flow.`;
+  }
+  $("fsSave").addEventListener("click", save);
+  $("fsClose").addEventListener("click", () => window.close());
+
+  // ---- start
+  send({ type: "LIST_INSTANCES" }).then((r) => {
+    const i = r.ok && r.instances.find((x) => x.baseUrl === baseUrl);
+    $("fsSub").textContent = i ? `IFS instance: ${i.name} (${i.baseUrl})` : "No IFS instance selected. Close this window and open the guide from Settings > Flow connection.";
+    if (i && i.flowProxy && i.flowProxy.url) $("fsUrl").value = i.flowProxy.url;
+  });
+  resetParts();
+  open(1);
+})();

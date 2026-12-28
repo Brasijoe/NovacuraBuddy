@@ -1,4 +1,4 @@
-// Settings: Direct or Via Flow endpoint per IFS instance, plus the setup assistant for the Flow side.
+// Settings > Flow connection: Direct or Via Flow endpoint per IFS instance, and the launcher of the setup guide.
 (function () {
   const $ = (id) => document.getElementById(id);
   const selected = () => currentInstances.find((i) => i.baseUrl === $("fpInstance").value);
@@ -83,47 +83,20 @@
 
   $("fpAdd").addEventListener("click", async () => {
     const r = await actionOrShowError({ type: "FP_SAVE_INSTANCE", baseUrl: $("fpNewUrl").value, name: $("fpNewName").value });
-    if (r) { showNotice("Instance added. Set up its endpoint below."); $("fpNewUrl").value = ""; $("fpNewName").value = ""; await refreshInstances(); }
+    if (r) { showNotice("Instance added. Open the setup guide below to set up its endpoint."); $("fpNewUrl").value = ""; $("fpNewName").value = ""; await refreshInstances(); }
   });
 
-  let setup = null;
-  function renderState(r) {
-    setup = r;
-    const st = r.state;
-    const li = (t) => `<li>${t}</li>`;
-    $("fpState").innerHTML = [
-      li(`Package ${$("fpPackage").value.trim()}: ${st.packageId ? "exists" : "missing"}`),
-      li(`Module NbIfsProxy: ${{ missing: "missing", current: "up to date", outdated: "OLDER than this Buddy's (not changed by the setup)", unknown: "could not be compared" }[st.moduleState]}`),
-      li(`Flow: ${st.component ? "exists" : "missing"}`),
-      li(`Automation: ${st.automation ? "exists" : "missing"}`),
-      li(`Webhook (${(r.environments.find((e) => e.id === r.envId) || {}).name || "environment"}): ${st.webhookUrl ? "on" : "off"}`)
-    ].join("");
-    const fill = (id, items, cur) => { const s = $(id); s.innerHTML = ""; items.forEach((x) => { const o = document.createElement("option"); o.value = x.id; o.textContent = x.name; s.appendChild(o); }); if (cur) s.value = cur; s.hidden = false; };
-    fill("fpConnector", r.connectors, (r.connectors.find((c) => /ifs/i.test(c.name)) || {}).id);
-    fill("fpEnv", r.environments, r.envId);
-    $("fpRun").hidden = false;
-    $("fpEnv").dispatchEvent(new Event("change"));
-  }
-  $("fpEnv").addEventListener("change", () => {
-    const e = setup && setup.environments.find((x) => x.id === $("fpEnv").value);
-    $("fpProdRow").hidden = !(e && e.isProduction);
-  });
-
-  $("fpCheck").addEventListener("click", (e) => busy(e.target, "Checking...", "fpMsg", async () => {
-    const r = await call({ type: "FP_SETUP_STATE", packageName: $("fpPackage").value.trim(), envId: setup ? $("fpEnv").value : undefined }, "fpMsg");
-    if (r) renderState(r);
-  }));
-
-  $("fpRun").addEventListener("click", (e) => busy(e.target, "Setting up...", "fpMsg", async () => {
+  // The guide for the Flow side runs in its own window (flow-setup.html).
+  $("fpOpenGuide").addEventListener("click", async () => {
     const i = selected();
-    if (!i) { $("fpMsg").textContent = "Select an IFS instance above first (the setup stores the endpoint address on it)."; return; }
-    const r = await call({ type: "FP_SETUP_RUN", packageName: $("fpPackage").value.trim(), baseUrl: i.baseUrl, connectorId: $("fpConnector").value, envId: $("fpEnv").value, confirmProduction: $("fpProd").checked }, "fpMsg");
-    if (!r) return;
-    $("fpLog").textContent = r.steps.join("\n");
-    $("fpKeyHelp").hidden = !r.webhookUrl;
-    if (r.needsUpdate) showError("The module in Flow is older than this Buddy's. Nothing was changed; updating it is not part of this setup yet.");
-    else if (r.webhookUrl) { showNotice("Flow side is ready. The endpoint address was saved on the instance. Now create the access key."); await refreshInstances(); }
-  }));
+    if (!i) { $("fpGuideHint").textContent = "Choose or add an IFS instance above first: the guide stores the endpoint address on it."; return; }
+    $("fpGuideHint").textContent = "";
+    const url = chrome.runtime.getURL("flow-setup.html") + `?baseUrl=${encodeURIComponent(i.baseUrl)}`;
+    try { await chrome.windows.create({ url, type: "popup", width: 640, height: 820 }); }
+    catch { window.open(url, "nbFlowSetup", "popup,width=640,height=820"); }
+    $("fpGuideHint").textContent = "The guide is open in its own window. When it is done, this page updates by itself.";
+  });
+  chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c.ifsInstances) refreshInstances(); });
 
   // refreshInstances() rebuilds currentInstances; follow it.
   const orig = refreshInstances;

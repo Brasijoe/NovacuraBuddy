@@ -1,0 +1,76 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Novacura Buddy - Set up IFS access via Flow</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+    <link rel="stylesheet" href="flow-setup.css" />
+  </head>
+  <body class="fs-page">
+    <header class="fs-head">
+      <h1>Set up IFS access via Flow</h1>
+      <p id="fsSub" class="fs-sub"></p>
+    </header>
+    <ol id="fsSteps" class="fs-steps">
+      <li class="fs-step" data-step="1">
+        <button type="button" class="fs-step-head"><span class="fs-num">1</span><span class="fs-title">Check your Flow organisation</span><span class="fs-who">Buddy</span><span class="fs-sum"></span></button>
+        <div class="fs-body">
+          <p>Buddy looks at your Flow organisation and shows what already exists. <strong>Nothing is changed in this step.</strong> It needs a Flow page open in this browser (the Designer, for example), signed in.</p>
+          <label class="fs-field">Package for the IFS endpoint<input id="fsPackage" value="NovacuraBuddy" /></label>
+          <div class="fs-actions"><button id="fsCheck" class="btn-primary">Check Flow</button><span id="fsCheckMsg" class="fs-msg"></span></div>
+          <ul id="fsFound" class="fs-found"></ul>
+          <div id="fsCheckErr" class="fs-error" hidden></div>
+        </div>
+      </li>
+      <li class="fs-step" data-step="2">
+        <button type="button" class="fs-step-head"><span class="fs-num">2</span><span class="fs-title">Choose connector and environment</span><span class="fs-who fs-you">You</span><span class="fs-sum"></span></button>
+        <div class="fs-body">
+          <p>Pick the Flow connector that can reach this IFS system, and the environment (for example Test) the endpoint should run in.</p>
+          <label class="fs-field">IFS connector<select id="fsConnector"></select></label>
+          <label class="fs-field">Environment<select id="fsEnv"></select></label>
+          <label id="fsProdRow" class="fs-check" hidden><input type="checkbox" id="fsProd" /> I know this is a production environment and want to deploy there</label>
+          <div class="fs-actions"><button id="fsChosen" class="btn-primary">Continue</button><span id="fsChosenMsg" class="fs-msg"></span></div>
+        </div>
+      </li>
+      <li class="fs-step" data-step="3">
+        <button type="button" class="fs-step-head"><span class="fs-num">3</span><span class="fs-title">Create what is missing in Flow</span><span class="fs-who">Buddy</span><span class="fs-sum"></span></button>
+        <div class="fs-body">
+          <p>Buddy creates only what is missing and never overwrites anything that exists. You can follow every part below.</p>
+          <ul id="fsParts" class="fs-parts"></ul>
+          <div class="fs-actions"><button id="fsRun" class="btn-primary">Start setup</button><span id="fsRunMsg" class="fs-msg"></span></div>
+          <div id="fsRunErr" class="fs-error" hidden></div>
+        </div>
+      </li>
+      <li class="fs-step" data-step="4">
+        <button type="button" class="fs-step-head"><span class="fs-num">4</span><span class="fs-title">Create an access key in Flow</span><span class="fs-who fs-you">You</span><span class="fs-sum"></span></button>
+        <div class="fs-body">
+          <p>The endpoint only answers to requests with an access key. Create it yourself in Flow, so the key never passes through Buddy:</p>
+          <ol class="fs-how">
+            <li>Open Flow: <a id="fsFlowLink" href="https://build.novacura.com/" target="_blank" rel="noopener">build.novacura.com</a>.</li>
+            <li>Go to <em>Automations</em> &gt; <em>Access Keys</em> and create a key for package <strong id="fsKeyPkg">NovacuraBuddy</strong> and environment <strong id="fsKeyEnv"></strong>.</li>
+            <li>Copy the key. You paste it in the next step.</li>
+          </ol>
+          <p class="fs-note">The address of the open Flow tab is not enough to open the Access Keys page directly, so the link opens Flow itself.</p>
+          <div class="fs-actions"><button id="fsKeyMade" class="btn-primary">I have created and copied the key</button></div>
+        </div>
+      </li>
+      <li class="fs-step" data-step="5">
+        <button type="button" class="fs-step-head"><span class="fs-num">5</span><span class="fs-title">Save the key and test the connection</span><span class="fs-who fs-you">You</span><span class="fs-sum"></span></button>
+        <div class="fs-body">
+          <p>Buddy saves the key encrypted with your master password, switches this IFS instance to <em>Via Flow endpoint</em> and makes one test call through the endpoint.</p>
+          <label class="fs-field">Endpoint address<input id="fsUrl" /></label>
+          <label class="fs-field">Access key<input id="fsKey" type="password" autocomplete="off" /></label>
+          <label class="fs-field" id="fsPwRow" hidden>Master password (needed to save the key)<input id="fsPw" type="password" autocomplete="off" /></label>
+          <div class="fs-actions"><button id="fsSave" class="btn-primary">Save and test</button><span id="fsSaveMsg" class="fs-msg"></span></div>
+          <div id="fsSaveErr" class="fs-error" hidden></div>
+        </div>
+      </li>
+    </ol>
+    <section id="fsDone" class="fs-done" hidden>
+      <h2>All set</h2>
+      <p id="fsDoneText"></p>
+      <button id="fsClose" class="btn-primary">Close this window</button>
+    </section>
+    <script src="flow-setup.js"></script>
+  </body>
+</html>

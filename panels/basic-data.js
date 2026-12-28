@@ -9,7 +9,7 @@ async function refreshInstances() {
   for (const instance of currentInstances) {
     const li = document.createElement("li");
     li.className = instance.baseUrl === currentBaseUrl ? "is-selected" : "";
-    li.title = "Select this instance";
+    li.title = "Use this instance in the side panel";
 
     const name = document.createElement("span");
     name.className = "instance-name";
@@ -81,10 +81,9 @@ async function refreshInstances() {
 
     li.onclick = () => {
       currentBaseUrl = instance.baseUrl;
-      resetProjectionList();
+      chrome.storage.local.set({ selectedInstanceUrl: instance.baseUrl }); // the side panel follows
       updateCurrentInstanceLabel();
       refreshInstances();
-      refreshProjections();
     };
     list.appendChild(li);
   }
