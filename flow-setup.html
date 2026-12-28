@@ -16,6 +16,8 @@
         <button type="button" class="fs-step-head"><span class="fs-num">1</span><span class="fs-title">Check your Flow organisation</span><span class="fs-who">Buddy</span><span class="fs-sum"></span></button>
         <div class="fs-body">
           <p>Buddy looks at your Flow organisation and shows what already exists. <strong>Nothing is changed in this step.</strong> It needs a Flow page open in this browser (the Designer, for example), signed in.</p>
+          <label class="fs-field">Flow organisation<select id="fsOrg"></select></label>
+          <p id="fsOrgNote" class="fs-note"></p>
           <label class="fs-field">Package for the IFS endpoint<input id="fsPackage" value="NovacuraBuddy" /></label>
           <div class="fs-actions"><button id="fsCheck" class="btn-primary">Check Flow</button><span id="fsCheckMsg" class="fs-msg"></span></div>
           <ul id="fsFound" class="fs-found"></ul>
@@ -28,6 +30,7 @@
           <p>Pick the Flow connector that can reach this IFS system, and the environment (for example Test) the endpoint should run in.</p>
           <label class="fs-field">IFS connector<select id="fsConnector"></select></label>
           <label class="fs-field">Environment<select id="fsEnv"></select></label>
+          <label class="fs-check"><input type="checkbox" id="fsOrgOk" /> <span>Yes, set this up in the organisation <strong id="fsOrgName"></strong></span></label>
           <label id="fsProdRow" class="fs-check" hidden><input type="checkbox" id="fsProd" /> I know this is a production environment and want to deploy there</label>
           <div class="fs-actions"><button id="fsChosen" class="btn-primary">Continue</button><span id="fsChosenMsg" class="fs-msg"></span></div>
         </div>

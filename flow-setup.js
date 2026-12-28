@@ -5,7 +5,7 @@
   const send = (m) => new Promise((res) => chrome.runtime.sendMessage(m, (r) => res(chrome.runtime.lastError || !r ? { ok: false, error: (chrome.runtime.lastError && chrome.runtime.lastError.message) || "No answer from Buddy's background page." } : r)));
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const steps = [...document.querySelectorAll(".fs-step")];
-  const S = { check: null, connector: null, env: null, webhookUrl: null, pkg: "NovacuraBuddy", reached: 1, done: new Set(), failed: null };
+  const S = { orgId: null, orgName: "", check: null, connector: null, env: null, webhookUrl: null, pkg: "NovacuraBuddy", reached: 1, done: new Set(), failed: null };
 
   /** Plain words for the typical failures; the raw text always stays under Details. */
   function explain(raw, fromFlow) {
@@ -48,15 +48,38 @@
   }
   steps.forEach((el, idx) => el.querySelector(".fs-step-head").addEventListener("click", () => { if (idx + 1 <= S.reached) open(idx + 1); }));
 
+  // ---- organisation: the Designer's last organisation is only a suggestion, the user chooses
+  async function loadOrgs() {
+    const r = await send({ type: "FP_ORGS" });
+    if (!r.ok) { const b = errorBox($("fsCheckErr"), "Buddy could not read your Flow organisations.", r.error, "fsOrgRetry", "Try again", r.service === "connect"); b.addEventListener("click", loadOrgs); return; }
+    $("fsCheckErr").hidden = true;
+    $("fsOrg").innerHTML = r.orgs.map((o) => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join("");
+    if (r.lastOrgId && r.orgs.some((o) => o.id === r.lastOrgId)) $("fsOrg").value = r.lastOrgId;
+    $("fsOrgNote").textContent = r.lastOrgId ? "Preselected: the organisation of the Flow page you used last. Make sure it is the right one." : "Choose the organisation the setup belongs in.";
+    onOrg(true);
+  }
+  function onOrg(initial) {
+    const sel = $("fsOrg");
+    S.orgId = sel.value || null; S.orgName = (sel.selectedOptions[0] || {}).textContent || "";
+    document.querySelectorAll(".fs-org").forEach((x) => { x.textContent = S.orgName; });
+    if (!initial && S.reached > 1) { // another organisation: everything checked so far no longer applies
+      S.done.clear(); S.reached = 1; S.check = null; S.failed = null; $("fsFound").innerHTML = ""; $("fsOrgOk").checked = false;
+      steps.forEach((el) => { el.querySelector(".fs-sum").textContent = ""; });
+      resetParts(); open(1);
+    }
+  }
+  $("fsOrg").addEventListener("change", () => onOrg(false));
+
   // ---- step 1: check
   const found = (cls, icon, text, detail) => `<li class="fs-${cls}"><span class="fs-ico">${icon}</span><span>${esc(text)}${detail ? ` <span class="fs-detail">${esc(detail)}</span>` : ""}</span></li>`;
   async function check() {
     S.pkg = $("fsPackage").value.trim() || "NovacuraBuddy";
+    if (!S.orgId) { $("fsCheckMsg").textContent = "Choose the Flow organisation first."; return; }
     const btn = $("fsCheck");
     btn.disabled = true; btn.textContent = "Checking Flow…";
     $("fsCheckMsg").textContent = "Reading your Flow organisation (read only)…";
     $("fsCheckErr").hidden = true;
-    const r = await send({ type: "FP_SETUP_STATE", packageName: S.pkg, envId: S.env || undefined });
+    const r = await send({ type: "FP_SETUP_STATE", orgId: S.orgId, packageName: S.pkg, envId: S.env || undefined });
     btn.disabled = false; btn.textContent = "Check Flow"; $("fsCheckMsg").textContent = "";
     if (!r.ok) { S.failed = 1; render(); const b = errorBox($("fsCheckErr"), "The check did not work.", r.error, "fsCheckRetry", undefined, r.service === "connect"); b.addEventListener("click", check); return; }
     S.failed = null; S.check = r;
@@ -83,8 +106,8 @@
     $("fsConnector").innerHTML = r.connectors.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
     const ifsConn = r.connectors.find((c) => /ifs/i.test(c.name)); if (ifsConn) $("fsConnector").value = ifsConn.id;
     $("fsEnv").innerHTML = r.environments.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}${e.isProduction ? " (production)" : ""}</option>`).join("");
-    $("fsEnv").value = r.envId; onEnv();
-    finish(1, missing ? `${items.length - missing} of ${items.length} exist` : "everything exists");
+    $("fsEnv").value = r.envId; onEnv(); $("fsOrgName").textContent = S.orgName;
+    finish(1, `${S.orgName}: ` + (missing ? `${items.length - missing} of ${items.length} exist` : "everything exists"));
   }
   $("fsCheck").addEventListener("click", check);
 
@@ -93,12 +116,13 @@
   $("fsEnv").addEventListener("change", onEnv);
   $("fsChosen").addEventListener("click", () => {
     const e = S.check.environments.find((x) => x.id === $("fsEnv").value);
+    if (!$("fsOrgOk").checked) { $("fsChosenMsg").textContent = `Tick the box above to confirm the organisation (${S.orgName}).`; return; }
     if (e && e.isProduction && !$("fsProd").checked) { $("fsChosenMsg").textContent = "Tick the box above to confirm that you want to deploy to production."; return; }
     $("fsChosenMsg").textContent = "";
     S.connector = S.check.connectors.find((c) => c.id === $("fsConnector").value); S.env = e;
     if (!S.connector) { $("fsChosenMsg").textContent = "No IFS connector found in Flow. Create one in Flow first, then check again."; return; }
     $("fsKeyPkg").textContent = S.pkg; $("fsKeyEnv").textContent = e.name;
-    document.querySelectorAll(".fs-ctx").forEach((x) => { x.textContent = `Package ${S.pkg} · Environment ${e.name}`; });
+    document.querySelectorAll(".fs-ctx").forEach((x) => { x.textContent = `Organisation ${S.orgName} · Package ${S.pkg} · Environment ${e.name}`; });
     resetParts();
     finish(2, `${S.connector.name} · ${e.name}`);
   });
@@ -123,7 +147,7 @@
     btn.hidden = false; btn.disabled = true; btn.textContent = "Setting up…"; $("fsRunErr").hidden = true; $("fsRunMsg").textContent = "Please keep this window and your Flow tab open.";
     S.failed = null; render();
     resetParts(); runId = `${Date.now()}-${Math.random().toString(36).slice(2)}`; // only this run's progress is shown
-    const r = await send({ type: "FP_SETUP_RUN", runId, packageName: S.pkg, baseUrl, connectorId: S.connector.id, envId: S.env.id, confirmProduction: !!$("fsProd").checked });
+    const r = await send({ type: "FP_SETUP_RUN", runId, orgId: S.orgId, packageName: S.pkg, baseUrl, connectorId: S.connector.id, envId: S.env.id, confirmProduction: !!$("fsProd").checked });
     btn.disabled = false; btn.textContent = "Start setup"; $("fsRunMsg").textContent = "";
     const failedPart = PARTS.find(([k]) => partState[k].status === "failed");
     if (!r.ok || failedPart) {
@@ -193,4 +217,5 @@
   });
   resetParts();
   open(1);
+  loadOrgs();
 })();

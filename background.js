@@ -788,8 +788,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const row = (r.value && r.value[0]) || r;
           return sendResponse({ ok: true, ms: Date.now() - started, featureUpdate: row.FeatureUpdate || row.FEATURE_UPDATE || null, serviceUpdate: row.ServiceUpdate || row.SERVICE_UPDATE || null, raw: r.value ? undefined : Object.keys(r).slice(0, 5) });
         }
+        case "FP_ORGS": { // the Flow organisations of the signed-in user, and the one last seen in a Designer tab (only a preselection)
+          const { [LAST_FLOW_ORG_KEY]: lastOrgId } = await chrome.storage.local.get(LAST_FLOW_ORG_KEY);
+          const orgs = await FlowTransfer.listOrganisations({ flowFetch: boundFlowFetch() });
+          return sendResponse({ ok: true, orgs, lastOrgId: lastOrgId || null });
+        }
         case "FP_SETUP_STATE": { // read only: what exists in Flow, the connectors and environments to choose from
-          const { [LAST_FLOW_ORG_KEY]: orgId } = await chrome.storage.local.get(LAST_FLOW_ORG_KEY);
+          const orgId = message.orgId || (await chrome.storage.local.get(LAST_FLOW_ORG_KEY))[LAST_FLOW_ORG_KEY];
           if (!orgId) throw new Error("Open a Flow Designer or Flow page once, so Buddy knows your Flow organisation.");
           const flowFetch = boundFlowFetch();
           const [connectors, allEnvironments] = await Promise.all([FlowTransfer.listConnectors({ flowFetch, orgId }), FlowEnvironments.listEnvironments({ flowFetch, orgId })]);
@@ -799,7 +804,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return sendResponse({ ok: true, orgId, connectors: connectors.filter((c) => /rest/i.test(c.type || "")), environments, envId, state: { ...state, moduleState: state.module.state } });
         }
         case "FP_SETUP_RUN": { // creates only what is missing, then stores the endpoint address on the instance
-          const { [LAST_FLOW_ORG_KEY]: orgId } = await chrome.storage.local.get(LAST_FLOW_ORG_KEY);
+          const orgId = message.orgId || (await chrome.storage.local.get(LAST_FLOW_ORG_KEY))[LAST_FLOW_ORG_KEY];
           if (!orgId) throw new Error("Open a Flow Designer or Flow page once, so Buddy knows your Flow organisation.");
           const flowFetch = boundFlowFetch();
           const connector = (await FlowTransfer.listConnectors({ flowFetch, orgId })).find((c) => c.id === message.connectorId);
