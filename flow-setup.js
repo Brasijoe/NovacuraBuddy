@@ -98,13 +98,14 @@
     S.connector = S.check.connectors.find((c) => c.id === $("fsConnector").value); S.env = e;
     if (!S.connector) { $("fsChosenMsg").textContent = "No IFS connector found in Flow. Create one in Flow first, then check again."; return; }
     $("fsKeyPkg").textContent = S.pkg; $("fsKeyEnv").textContent = e.name;
+    document.querySelectorAll(".fs-ctx").forEach((x) => { x.textContent = `Package ${S.pkg} · Environment ${e.name}`; });
     resetParts();
     finish(2, `${S.connector.name} · ${e.name}`);
   });
 
   // ---- step 3: create (live)
   const PARTS = [["package", "Package"], ["module", "Module NbIfsProxy"], ["flow", "Flow “Buddy IFS Proxy Read”"], ["automation", "Automation"], ["deploy", "Commit and deploy"], ["webhook", "Webhook"]];
-  const WORDS = { found: ["ok", "✓", "already existed, left as it is"], created: ["ok", "✓", "created"], skipped: ["ok", "–", "skipped"], running: ["running", "◐", "working…"], pending: ["pending", "○", "waiting"] };
+  const WORDS = { found: ["ok", "✓", "already existed, left as it is"], created: ["ok", "✓", "created now"], committed: ["ok", "✓", "committed now"], skipped: ["ok", "–", "skipped"], running: ["running", "◐", "working…"], pending: ["pending", "○", "waiting"] };
   const partState = {};
   function resetParts() { PARTS.forEach(([k]) => { partState[k] = { status: "pending" }; }); drawParts(); }
   function drawParts() {
@@ -112,15 +113,17 @@
       const p = partState[k];
       if (p.status === "failed") return found("bad", "✕", label, "failed");
       const w = WORDS[p.status];
-      return found(w[0], w[1], label, p.status === "skipped" && p.detail ? p.detail : w[2]);
+      return found(w[0], w[1], label, (p.status === "skipped" || p.status === "committed") && p.detail ? p.detail : w[2]);
     }).join("");
   }
-  chrome.runtime.onMessage.addListener((m) => { if (m && m.type === "FP_PROGRESS" && partState[m.part]) { partState[m.part] = { status: m.status, detail: m.detail, service: m.service }; drawParts(); } });
+  let runId = null;
+  chrome.runtime.onMessage.addListener((m) => { if (m && m.type === "FP_PROGRESS" && m.runId === runId && partState[m.part]) { partState[m.part] = { status: m.status, detail: m.detail, service: m.service }; drawParts(); } });
   async function run() {
     const btn = $("fsRun");
     btn.hidden = false; btn.disabled = true; btn.textContent = "Setting up…"; $("fsRunErr").hidden = true; $("fsRunMsg").textContent = "Please keep this window and your Flow tab open.";
     S.failed = null; render();
-    const r = await send({ type: "FP_SETUP_RUN", packageName: S.pkg, baseUrl, connectorId: S.connector.id, envId: S.env.id, confirmProduction: !!$("fsProd").checked });
+    resetParts(); runId = `${Date.now()}-${Math.random().toString(36).slice(2)}`; // only this run's progress is shown
+    const r = await send({ type: "FP_SETUP_RUN", runId, packageName: S.pkg, baseUrl, connectorId: S.connector.id, envId: S.env.id, confirmProduction: !!$("fsProd").checked });
     btn.disabled = false; btn.textContent = "Start setup"; $("fsRunMsg").textContent = "";
     const failedPart = PARTS.find(([k]) => partState[k].status === "failed");
     if (!r.ok || failedPart) {
@@ -128,14 +131,14 @@
       const raw = (failedPart && partState[failedPart[0]].detail) || r.error;
       const fromFlow = failedPart ? partState[failedPart[0]].service === "connect" : r.service === "connect";
       const b = errorBox($("fsRunErr"), failedPart ? `${failedPart[1]} could not be set up.` : "The setup stopped.", raw, "fsRunRetry", "Try again from here", fromFlow);
-      b.addEventListener("click", () => { resetParts(); run(); });
+      b.addEventListener("click", run);
       return;
     }
     if (r.needsUpdate) { S.failed = 3; render(); const el = $("fsRunErr"); el.hidden = false; el.innerHTML = "<div><strong>The module in Flow is older than this Buddy's.</strong></div><div>Nothing was changed. Ask whoever maintains the module to update it, then start again from step 1.</div>"; return; }
     if (!r.webhookUrl) { S.failed = 3; render(); errorBox($("fsRunErr"), "The webhook address is missing.", "Flow did not return a webhook address for the automation.", "fsRunRetry").addEventListener("click", run); return; }
     S.webhookUrl = r.webhookUrl;
     const vals = PARTS.map(([k]) => partState[k].status);
-    finish(3, `${vals.filter((v) => v === "created").length} created, ${vals.filter((v) => v === "found").length} already there`);
+    finish(3, `${vals.filter((v) => v === "created" || v === "committed").length} created or committed, ${vals.filter((v) => v === "found").length} already there`);
     $("fsUrl").value = r.webhookUrl;
   }
   $("fsRun").addEventListener("click", run);

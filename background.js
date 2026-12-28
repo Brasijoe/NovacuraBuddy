@@ -792,7 +792,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const { [LAST_FLOW_ORG_KEY]: orgId } = await chrome.storage.local.get(LAST_FLOW_ORG_KEY);
           if (!orgId) throw new Error("Open a Flow Designer or Flow page once, so Buddy knows your Flow organisation.");
           const flowFetch = boundFlowFetch();
-          const [connectors, environments] = await Promise.all([FlowTransfer.listConnectors({ flowFetch, orgId }), FlowEnvironments.listEnvironments({ flowFetch, orgId })]);
+          const [connectors, allEnvironments] = await Promise.all([FlowTransfer.listConnectors({ flowFetch, orgId }), FlowEnvironments.listEnvironments({ flowFetch, orgId })]);
+          const environments = allEnvironments.filter((e) => e.type !== "dev"); // development environments cannot be deployed to
           const envId = message.envId || (environments.find((e) => !e.isProduction && e.type === "test") || environments.find((e) => !e.isProduction) || {}).id;
           const state = await FlowProxySetup.inspect({ flowFetch, orgId, envId, packageName: message.packageName || undefined });
           return sendResponse({ ok: true, orgId, connectors: connectors.filter((c) => /rest/i.test(c.type || "")), environments, envId, state: { ...state, moduleState: state.module.state } });
@@ -808,7 +809,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           if (!env) throw new Error("Choose the environment first.");
           if (env.isProduction && !message.confirmProduction) throw new Error("That is a production environment. Confirm it explicitly to deploy there.");
           const steps = [];
-          const result = await FlowProxySetup.run({ flowFetch, orgId, connector, envId: env.id, packageName: message.packageName || undefined, log: (m) => steps.push(m), progress: (p) => { try { chrome.runtime.sendMessage({ type: "FP_PROGRESS", ...p }, () => void chrome.runtime.lastError); } catch { /* no wizard open */ } } });
+          const result = await FlowProxySetup.run({ flowFetch, orgId, connector, envId: env.id, packageName: message.packageName || undefined, log: (m) => steps.push(m), progress: (p) => { try { chrome.runtime.sendMessage({ type: "FP_PROGRESS", runId: message.runId, ...p }, () => void chrome.runtime.lastError); } catch { /* no wizard open */ } } });
           if (result.webhookUrl) await instanceStore.setConnection(message.baseUrl, { mode: (await instanceStore.getInstance(message.baseUrl)).mode || "direct", flowProxy: { url: result.webhookUrl, orgId, packageId: result.packageId, connectorId: connector.id, envId: env.id } });
           return sendResponse({ ok: true, steps, needsUpdate: !!result.needsUpdate, webhookUrl: result.webhookUrl || null });
         }
