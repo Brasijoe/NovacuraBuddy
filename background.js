@@ -777,7 +777,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return sendResponse({ ok: true });
         case "FP_SET_CONNECTION": {
           const key = message.apiKey ? await masterKey() : null;
-          await instanceStore.setConnection(message.baseUrl, { mode: message.mode, flowProxy: message.url ? { url: String(message.url).trim() } : undefined, apiKey: message.apiKey }, key);
+          await instanceStore.setConnection(message.baseUrl, { mode: message.mode, flowProxy: message.url ? { ...(message.flowProxyMeta || {}), url: String(message.url).trim() } : undefined, apiKey: message.apiKey }, key);
           return sendResponse({ ok: true });
         }
         case "FP_PROBE": { // before anything is saved: which IFS does this endpoint reach? (address from the answer's @odata.context)
@@ -824,8 +824,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           if (env.isProduction && !message.confirmProduction) throw new Error("That is a production environment. Confirm it explicitly to deploy there.");
           const steps = [];
           const result = await FlowProxySetup.run({ flowFetch, orgId, connector, envId: env.id, packageName: message.packageName || undefined, log: (m) => steps.push(m), progress: (p) => { try { chrome.runtime.sendMessage({ type: "FP_PROGRESS", runId: message.runId, ...p }, () => void chrome.runtime.lastError); } catch { /* no wizard open */ } } });
-          if (result.webhookUrl && !result.connectorMismatch) await instanceStore.setConnection(message.baseUrl, { mode: (await instanceStore.getInstance(message.baseUrl)).mode || "direct", flowProxy: { url: result.webhookUrl, orgId, packageId: result.packageId, connectorId: connector.id, envId: env.id } });
-          return sendResponse({ ok: true, steps, needsUpdate: !!result.needsUpdate, connectorMismatch: result.connectorMismatch || null, webhookUrl: result.connectorMismatch ? null : (result.webhookUrl || null) });
+          // The endpoint is stored on an instance only by the guide's last step, after the endpoint has been probed.
+          return sendResponse({ ok: true, steps, needsUpdate: !!result.needsUpdate, connectorMismatch: result.connectorMismatch || null, meta: { orgId, packageId: result.packageId, connectorId: connector.id, envId: env.id }, webhookUrl: result.connectorMismatch ? null : (result.webhookUrl || null) });
         }
         case "RENAME_INSTANCE":
           await instanceStore.renameInstance(message.baseUrl, message.name);

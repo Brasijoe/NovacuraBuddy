@@ -1,11 +1,11 @@
 // Setup guide for IFS access via Flow: its own window, one step at a time, live feedback per part.
 (() => {
   const $ = (id) => document.getElementById(id);
-  const baseUrl = new URLSearchParams(location.search).get("baseUrl") || "";
+  const startBaseUrl = new URLSearchParams(location.search).get("baseUrl") || "";
   const send = (m) => new Promise((res) => chrome.runtime.sendMessage(m, (r) => res(chrome.runtime.lastError || !r ? { ok: false, error: (chrome.runtime.lastError && chrome.runtime.lastError.message) || "No answer from Buddy's background page." } : r)));
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const steps = [...document.querySelectorAll(".fs-step")];
-  const S = { orgId: null, orgName: "", check: null, connector: null, env: null, webhookUrl: null, pkg: "NovacuraBuddy", reached: 1, done: new Set(), failed: null };
+  const S = { instances: [], inst: null, meta: null, nameEdited: false, orgId: null, orgName: "", check: null, connector: null, env: null, webhookUrl: null, pkg: "NovacuraBuddy", reached: 1, done: new Set(), failed: null };
 
   /** Plain words for the typical failures; the raw text always stays under Details. */
   function explain(raw, fromFlow) {
@@ -49,6 +49,29 @@
   }
   steps.forEach((el, idx) => el.querySelector(".fs-step-head").addEventListener("click", () => { if (idx + 1 <= S.reached) open(idx + 1); }));
 
+  // ---- which IFS instance (an existing one, or a new one whose address the endpoint tells us at the end)
+  const instLabel = () => !S.inst ? "" : S.inst.isNew ? `${S.inst.name || "new instance"} (new)` : S.inst.name;
+  function showInst() {
+    document.querySelectorAll(".fs-inst").forEach((x) => { x.textContent = instLabel() ? `· ${instLabel()}` : ""; });
+    $("fsSub").textContent = S.inst ? (S.inst.isNew ? `New IFS instance "${S.inst.name || "?"}": its address is read from the endpoint at the end.` : `IFS instance: ${S.inst.name} (${S.inst.baseUrl})`) : "";
+  }
+  function onInst() {
+    const v = $("fsInst").value;
+    S.inst = v === "__new__" ? { isNew: true, name: $("fsNewName").value.trim() } : S.instances.find((i) => i.baseUrl === v) ? { ...S.instances.find((i) => i.baseUrl === v) } : null;
+    $("fsNewRow").hidden = !(S.inst && S.inst.isNew);
+    if (S.inst && !S.inst.isNew && S.inst.flowProxy && S.inst.flowProxy.url && !S.webhookUrl) $("fsUrl").value = S.inst.flowProxy.url;
+    showInst();
+  }
+  async function loadInstances() {
+    const r = await send({ type: "LIST_INSTANCES" });
+    S.instances = r.ok ? r.instances : [];
+    $("fsInst").innerHTML = S.instances.map((i) => `<option value="${esc(i.baseUrl)}">${esc(i.name)} (${esc(i.baseUrl)})</option>`).join("") + '<option value="__new__">New instance…</option>';
+    $("fsInst").value = S.instances.some((i) => i.baseUrl === startBaseUrl) ? startBaseUrl : "__new__";
+    onInst();
+  }
+  $("fsInst").addEventListener("change", onInst);
+  $("fsNewName").addEventListener("input", () => { S.nameEdited = true; onInst(); });
+
   // ---- organisation: the Designer's last organisation is only a suggestion, the user chooses
   async function loadOrgs() {
     const r = await send({ type: "FP_ORGS" });
@@ -63,6 +86,7 @@
     const sel = $("fsOrg");
     S.orgId = sel.value || null; S.orgName = (sel.selectedOptions[0] || {}).textContent || "";
     document.querySelectorAll(".fs-org").forEach((x) => { x.textContent = S.orgName; });
+    if (!S.nameEdited) { $("fsNewName").value = S.orgName; if (S.inst && S.inst.isNew) onInst(); }
     if (!initial && S.reached > 1) { // another organisation: everything checked so far no longer applies
       S.done.clear(); S.reached = 1; S.check = null; S.failed = null; $("fsFound").innerHTML = ""; $("fsOrgOk").checked = false;
       steps.forEach((el) => { el.querySelector(".fs-sum").textContent = ""; });
@@ -75,6 +99,8 @@
   const found = (cls, icon, text, detail) => `<li class="fs-${cls}"><span class="fs-ico">${icon}</span><span>${esc(text)}${detail ? ` <span class="fs-detail">${esc(detail)}</span>` : ""}</span></li>`;
   async function check() {
     S.pkg = $("fsPackage").value.trim() || "NovacuraBuddy";
+    if (!S.inst) { $("fsCheckMsg").textContent = "Choose the IFS instance first."; return; }
+    if (S.inst.isNew && !S.inst.name) { $("fsCheckMsg").textContent = "Give the new instance a name first."; return; }
     if (!S.orgId) { $("fsCheckMsg").textContent = "Choose the Flow organisation first."; return; }
     const btn = $("fsCheck");
     btn.disabled = true; btn.textContent = "Checking Flow…";
@@ -123,7 +149,7 @@
     S.connector = S.check.connectors.find((c) => c.id === $("fsConnector").value); S.env = e;
     if (!S.connector) { $("fsChosenMsg").textContent = "No IFS connector found in Flow. Create one in Flow first, then check again."; return; }
     $("fsKeyPkg").textContent = S.pkg; $("fsKeyEnv").textContent = e.name;
-    document.querySelectorAll(".fs-ctx").forEach((x) => { x.textContent = `Organisation ${S.orgName} · Package ${S.pkg} · Environment ${e.name}`; });
+    document.querySelectorAll(".fs-ctx").forEach((x) => { x.textContent = `Instance ${instLabel()} · Organisation ${S.orgName} · Package ${S.pkg} · Environment ${e.name}`; });
     resetParts();
     finish(2, `${S.connector.name} · ${e.name}`);
   });
@@ -148,7 +174,7 @@
     btn.hidden = false; btn.disabled = true; btn.textContent = "Setting up…"; $("fsRunErr").hidden = true; $("fsRunMsg").textContent = "Please keep this window and your Flow tab open.";
     S.failed = null; render();
     resetParts(); runId = `${Date.now()}-${Math.random().toString(36).slice(2)}`; // only this run's progress is shown
-    const r = await send({ type: "FP_SETUP_RUN", runId, orgId: S.orgId, packageName: S.pkg, baseUrl, connectorId: S.connector.id, envId: S.env.id, confirmProduction: !!$("fsProd").checked });
+    const r = await send({ type: "FP_SETUP_RUN", runId, orgId: S.orgId, packageName: S.pkg, connectorId: S.connector.id, envId: S.env.id, confirmProduction: !!$("fsProd").checked });
     btn.disabled = false; btn.textContent = "Start setup"; $("fsRunMsg").textContent = "";
     const failedPart = PARTS.find(([k]) => partState[k].status === "failed");
     if (!r.ok || failedPart) {
@@ -167,7 +193,7 @@
     }
     if (r.needsUpdate) { S.failed = 3; render(); const el = $("fsRunErr"); el.hidden = false; el.innerHTML = "<div><strong>The module in Flow is older than this Buddy's.</strong></div><div>Nothing was changed. Ask whoever maintains the module to update it, then start again from step 1.</div>"; return; }
     if (!r.webhookUrl) { S.failed = 3; render(); errorBox($("fsRunErr"), "The webhook address is missing.", "Flow did not return a webhook address for the automation.", "fsRunRetry").addEventListener("click", run); return; }
-    S.webhookUrl = r.webhookUrl;
+    S.webhookUrl = r.webhookUrl; S.meta = r.meta;
     const vals = PARTS.map(([k]) => partState[k].status);
     finish(3, `${vals.filter((v) => v === "created" || v === "committed").length} created or committed, ${vals.filter((v) => v === "found").length} already there`);
     $("fsUrl").value = r.webhookUrl;
@@ -197,31 +223,52 @@
     }
     const granted = await new Promise((res) => chrome.permissions.request({ origins: [origin] }, res));
     if (!granted) { S.failed = 5; render(); errorBox(err, "Permission was not granted.", `Buddy needs permission to call ${origin}. Click Save and test again and allow it.`, null); done(); return; }
-    const saved = await send({ type: "FP_SET_CONNECTION", baseUrl, mode: "flow", url, apiKey: key });
+    // 1. ask the endpoint which IFS it reaches, before anything is saved
+    const probe = await send({ type: "FP_PROBE", url, apiKey: key });
+    if (!probe.ok) {
+      S.failed = 5; render();
+      const rejected = /\b(401|403)\b|access ?key/i.test(probe.error || "");
+      const b = errorBox(err, rejected ? "The endpoint did not accept the key." : "The endpoint did not answer.", probe.error || "", "fsSaveRetry", "Try again");
+      if (rejected) err.querySelector("div:nth-child(2)").textContent = `Check that the key was created for package ${S.pkg} and environment ${S.env ? S.env.name : "(the one you chose)"}, and that you pasted all of it. Nothing was saved.`;
+      b.addEventListener("click", save); done(); return;
+    }
+    if (!probe.ifsOrigin) { S.failed = 5; render(); errorBox(err, "The endpoint did not say which IFS it reaches.", "The answer carried no IFS address. Nothing was saved.", null); done(); return; }
+    const same = (a, b) => { try { return new URL(a).origin.toLowerCase() === new URL(b).origin.toLowerCase(); } catch { return false; } };
+    let target = S.inst;
+    if (S.inst.isNew) {
+      const dup = S.instances.find((i) => same(i.baseUrl, probe.ifsOrigin));
+      if (dup) { target = { ...dup }; S.inst = target; showInst(); }
+      else {
+        const created = await send({ type: "FP_SAVE_INSTANCE", baseUrl: probe.ifsOrigin, name: S.inst.name });
+        if (!created.ok) { S.failed = 5; render(); errorBox(err, "The new instance could not be created.", created.error || "", "fsSaveRetry", "Try again").addEventListener("click", save); done(); return; }
+        target = { name: S.inst.name, baseUrl: probe.ifsOrigin };
+        S.inst = target; showInst();
+      }
+    } else if (!same(S.inst.baseUrl, probe.ifsOrigin)) {
+      S.failed = 5; render();
+      const el = err; el.hidden = false;
+      el.innerHTML = `<div><strong>Wrong instance.</strong> This endpoint reaches <strong>${esc(probe.ifsOrigin)}</strong>, but the instance <strong>${esc(S.inst.name)}</strong> is <strong>${esc(S.inst.baseUrl)}</strong>. Nothing was saved.</div><div>Go back to step 1 and choose the matching instance or "New instance", or check that the connector in step 2 belongs to this IFS.</div>`;
+      done(); return;
+    }
+    // 2. save the connection on the verified instance
+    const saved = await send({ type: "FP_SET_CONNECTION", baseUrl: target.baseUrl, mode: "flow", url, apiKey: key, flowProxyMeta: S.meta || undefined });
     if (!saved.ok) { S.failed = 5; render(); errorBox(err, "The key could not be saved.", saved.error, "fsSaveRetry", "Try again").addEventListener("click", save); done(); return; }
-    const t = await send({ type: "FP_TEST", baseUrl });
+    const t = await send({ type: "FP_TEST", baseUrl: target.baseUrl });
     done();
     if (!t.ok) {
       S.failed = 5; render();
-      const rejected = /\b(401|403)\b|access ?key/i.test(t.error || "");
-      const b = errorBox(err, rejected ? "The endpoint did not accept the key." : "The test call did not work.", t.error || "", "fsSaveRetry", "Test again");
-      if (rejected) err.querySelector("div:nth-child(2)").textContent = `Check that the key was created for package ${S.pkg} and environment ${S.env ? S.env.name : "(the one you chose)"}, and that you pasted all of it. The key is saved; you can paste a different one and press Save and test again.`;
-      b.addEventListener("click", save);
+      errorBox(err, "The test call did not work.", t.error || "", "fsSaveRetry", "Test again").addEventListener("click", save);
       return;
     }
     S.failed = null; S.done.add(5); steps[4].querySelector(".fs-sum").textContent = "connected"; render();
     $("fsDone").hidden = false;
-    $("fsDoneText").textContent = `This IFS instance now goes via Flow. The test call came back in ${t.ms} ms (IFS ${t.featureUpdate || "?"} / ${t.serviceUpdate || "?"}), read through Flow.`;
+    $("fsDoneText").textContent = `The IFS instance "${target.name}" (${target.baseUrl}) is now set to Via Flow. The test call came back in ${t.ms} ms (IFS ${t.featureUpdate || "?"} / ${t.serviceUpdate || "?"}), read through Flow.`;
   }
   $("fsSave").addEventListener("click", save);
   $("fsClose").addEventListener("click", () => window.close());
 
   // ---- start
-  send({ type: "LIST_INSTANCES" }).then((r) => {
-    const i = r.ok && r.instances.find((x) => x.baseUrl === baseUrl);
-    $("fsSub").textContent = i ? `IFS instance: ${i.name} (${i.baseUrl})` : "No IFS instance selected. Close this window and open the guide from Settings > Flow connection.";
-    if (i && i.flowProxy && i.flowProxy.url) $("fsUrl").value = i.flowProxy.url;
-  });
+  loadInstances();
   resetParts();
   open(1);
   loadOrgs();

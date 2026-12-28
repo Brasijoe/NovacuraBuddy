@@ -43,3 +43,4 @@ body.fs-page { margin: 0; padding: 24px 28px 48px; max-width: 640px; box-sizing:
 .fs-done { margin-top: 16px; border: 1px solid var(--accent-green); border-radius: var(--radius-md); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 .fs-done h2 { margin: 0; color: var(--accent-green); }
 .fs-ctx { color: var(--ink-muted); font-size: 13px; padding: 4px 8px; background: var(--surface-raised); border-radius: 6px; align-self: flex-start; }
+.fs-inst { color: var(--ink-muted); font-size: 13px; font-weight: 400; }

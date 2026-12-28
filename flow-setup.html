@@ -13,9 +13,12 @@
     </header>
     <ol id="fsSteps" class="fs-steps">
       <li class="fs-step" data-step="1">
-        <button type="button" class="fs-step-head"><span class="fs-num">1</span><span class="fs-title">Check your Flow organisation</span><span class="fs-who">Buddy</span><span class="fs-sum"></span></button>
+        <button type="button" class="fs-step-head"><span class="fs-num">1</span><span class="fs-title">Check your Flow organisation</span><span class="fs-inst"></span><span class="fs-who">Buddy</span><span class="fs-sum"></span></button>
         <div class="fs-body">
           <p>Buddy looks at your Flow organisation and shows what already exists. <strong>Nothing is changed in this step.</strong> It needs a Flow page open in this browser (the Designer, for example), signed in.</p>
+          <label class="fs-field">Which IFS instance is this for?<select id="fsInst"></select></label>
+          <label id="fsNewRow" class="fs-field" hidden>Name of the new instance<input id="fsNewName" /></label>
+          <p class="fs-note">For a new instance Buddy reads the IFS address from the endpoint at the end, so you do not type it.</p>
           <label class="fs-field">Flow organisation<select id="fsOrg"></select></label>
           <p id="fsOrgNote" class="fs-note"></p>
           <label class="fs-field">Package for the IFS endpoint<input id="fsPackage" value="NovacuraBuddy" /></label>
@@ -25,7 +28,7 @@
         </div>
       </li>
       <li class="fs-step" data-step="2">
-        <button type="button" class="fs-step-head"><span class="fs-num">2</span><span class="fs-title">Choose connector and environment</span><span class="fs-who fs-you">You</span><span class="fs-sum"></span></button>
+        <button type="button" class="fs-step-head"><span class="fs-num">2</span><span class="fs-title">Choose connector and environment</span><span class="fs-inst"></span><span class="fs-who fs-you">You</span><span class="fs-sum"></span></button>
         <div class="fs-body">
           <p>Pick the Flow connector that can reach this IFS system, and the environment (for example Test) the endpoint should run in.</p>
           <label class="fs-field">IFS connector<select id="fsConnector"></select></label>
@@ -37,7 +40,7 @@
         </div>
       </li>
       <li class="fs-step" data-step="3">
-        <button type="button" class="fs-step-head"><span class="fs-num">3</span><span class="fs-title">Create what is missing in Flow</span><span class="fs-who">Buddy</span><span class="fs-sum"></span></button>
+        <button type="button" class="fs-step-head"><span class="fs-num">3</span><span class="fs-title">Create what is missing in Flow</span><span class="fs-inst"></span><span class="fs-who">Buddy</span><span class="fs-sum"></span></button>
         <div class="fs-body">
           <p class="fs-ctx"></p>
           <p>Buddy creates only what is missing and never overwrites anything that exists. You can follow every part below.</p>
@@ -47,7 +50,7 @@
         </div>
       </li>
       <li class="fs-step" data-step="4">
-        <button type="button" class="fs-step-head"><span class="fs-num">4</span><span class="fs-title">Create an access key in Flow</span><span class="fs-who fs-you">You</span><span class="fs-sum"></span></button>
+        <button type="button" class="fs-step-head"><span class="fs-num">4</span><span class="fs-title">Create an access key in Flow</span><span class="fs-inst"></span><span class="fs-who fs-you">You</span><span class="fs-sum"></span></button>
         <div class="fs-body">
           <p class="fs-ctx"></p>
           <p>The endpoint only answers to requests with an access key. Create it yourself in Flow, so the key never passes through Buddy:</p>
@@ -61,7 +64,7 @@
         </div>
       </li>
       <li class="fs-step" data-step="5">
-        <button type="button" class="fs-step-head"><span class="fs-num">5</span><span class="fs-title">Save the key and test the connection</span><span class="fs-who fs-you">You</span><span class="fs-sum"></span></button>
+        <button type="button" class="fs-step-head"><span class="fs-num">5</span><span class="fs-title">Save the key and test the connection</span><span class="fs-inst"></span><span class="fs-who fs-you">You</span><span class="fs-sum"></span></button>
         <div class="fs-body">
           <p class="fs-ctx"></p>
           <p>Buddy saves the key encrypted with your master password, switches this IFS instance to <em>Via Flow endpoint</em> and makes one test call through the endpoint.</p>
