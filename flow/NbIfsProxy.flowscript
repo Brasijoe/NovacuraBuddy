@@ -1,0 +1,163 @@
+/*
+NbIfsProxy - Novacura Buddy IFS proxy module, version 2 (named read operations + the allowlisted "rest" operation).
+Hand-written, no IFS projection needed: login and base URL come from the Flow connector of the calling script step
+(ContextParams "BaseURL" / "OIDC"), exactly like the generated modules. The allowlist below mirrors OPS in
+lib/flow-proxy.js of NovacuraBuddy: an unknown op or a bad argument returns ok=false, nothing else can be called.
+Call: Run("flowdeps.routingRules", "{}", null)  ->  JSON text { ok, status, error, etag, next, body }
+Version 2 adds Run("rest", '{"method":"GET","path":"/PermissionSetHandling.svc/PermissionSets?$top=5"}', null): GET only on the listed
+IFS projections; POST/PATCH only on the listed projections that Buddy changes (and Projection Explorer's Activate/Deactivate);
+never DELETE, never a path outside "/<Name>.svc/", never "..". The caller of Buddy's IFS client does not know the difference.
+*/
+let basePath = 'main/ifsapplications/projection/v1';
+
+open Seq;
+
+type Header = {
+    Name: text,
+    Value: text
+};
+
+type ProxyArgs = {
+    prefix: text?,
+    name: text?,
+    id: number?,
+    processKey: text?,
+    version: text?,
+    method: text?,
+    path: text?,
+    body: text?,
+    etag: text?,
+    contentType: text?,
+    accept: text?,
+    prefer: text?
+};
+
+type CleanArgs = {
+    prefix: text,
+    name: text,
+    id: number,
+    processKey: text,
+    version: text,
+    method: text,
+    path: text,
+    body: text,
+    etag: text,
+    contentType: text,
+    accept: text,
+    prefer: text
+};
+
+type ProxyResult = {
+    ok: boolean,
+    status: number,
+    error: text?,
+    etag: text?,
+    next: text?,
+    body: text
+};
+
+private function isIdent(s: text): boolean =>
+    len(s) > 0 and len(s) <= 200 and len(regexReplace(s, "[A-Za-z0-9_]", "")) = 0;
+
+private function lit(s: text): text => s.replace("'", "''");
+
+private function fail(status: number, message: text): ProxyResult =>
+    { ok: false, status: status, error: message, etag: null, next: null, body: "" };
+
+/** The IFS path of an allowed operation, or null when the op is not on the list or an argument is invalid. */
+private function pathOf(op: text, a: CleanArgs): text? =>
+    case
+        when op == "ifs.version" then "/FndSettings.svc/FndSettingsSet?$filter=Parameter eq 'FEATURE_UPDATE' or Parameter eq 'SERVICE_UPDATE'&$select=Parameter,Value"
+        when op == "projection.search" and len(a.prefix) > 0 and len(a.prefix) <= 100
+            then `/ProjectionExplorer.svc/ProjExplorerQuerySet?$filter=startswith(tolower(ProjectionName),'{lit(lower(a.prefix))}')&$select=ProjectionName,Component,ApiClass,Active`
+        when op == "projection.byName" and isIdent(a.name)
+            then `/ProjectionExplorer.svc/ProjExplorerQuerySet?$filter=ProjectionName eq '{a.name}'`
+        when op == "qr.get" and a.id >= 0
+            then `/QuickReportHandling.svc/QuickReportSet(QuickReportId={str(a.id)})`
+        when op == "flowdeps.routingAddresses" then "/RoutingAddressesHandling.svc/RoutingAddressSet"
+        when op == "flowdeps.routingRules" then "/RoutingRulesHandling.svc/RoutingRuleSet"
+        when op == "flowdeps.bpmnVersions" then "/WorkFlowBpmnHandling.svc/BpmnVersionSet"
+        when op == "flowdeps.bpaDiagram" and len(a.processKey) > 0 and len(a.version) > 0
+            then `/WorkFlowBpmnHandling.svc/BpmnVersionSet(ProcessKey='{urlEncode(a.processKey)}',Version='{urlEncode(a.version)}')/BpaDiagram`
+        when op == "perm.metadata" then "/PermissionSetHandling.svc/$metadata"
+        else null
+    end;
+
+private function request(url: text) =>
+    HTTP.request(finalUrl, options with {continueOnError: true}) given {
+        finalUrl = case when baseUrl is text then baseUrl & basePath & url else basePath & url end,
+        baseUrl = ContextParams.get("BaseURL"),
+        options = case when oidcParams is HTTP.OpenIDConnectParameters then baseOptions with { authParameters: oidcParams } else baseOptions end,
+        baseOptions = { headers: { Accept: "application/json, application/xml, text/plain" } },
+        oidcParams = ContextParams.get("OIDC")
+    }
+
+
+/** The characters an IFS path may contain (OData paths and queries); ".." is refused separately. */
+private function pathChars(s: text): boolean =>
+    len(regexReplace(s, "[A-Za-z0-9_$(),=':/?&%@+ *~!.-]", "")) = 0 and len(s.replace("..", "")) = len(s);
+
+/** GET: any path of these IFS projections. */
+private function readAllowed(path: text): boolean =>
+    len(path) >= 8 and len(path) <= 4000 and pathChars(path)
+    and len(regexReplace(path, "^/(ProjectionExplorer|PermissionSetHandling|QuickReportHandling|EntityConfigHandling|RoutingAddressesHandling|RoutingRulesHandling|NewEventActionHandling|ConnectConfigurationHandling|CustomEventHandling|WorkFlowBpmnHandling|EventActionHandling|ConfigurationHandling|FndSettings)[.]svc/.*$", "")) = 0;
+
+/** POST / PATCH: only the projections Buddy changes; Projection Explorer only for Activate / Deactivate. */
+private function writeAllowed(path: text): boolean =>
+    pathChars(path) and len(path) <= 4000 and
+    (len(regexReplace(path, "^/(PermissionSetHandling|QuickReportHandling|EntityConfigHandling|RoutingAddressesHandling|RoutingRulesHandling|NewEventActionHandling|ConnectConfigurationHandling|CustomEventHandling)[.]svc/.*$", "")) = 0
+     or len(regexReplace(path, "^/ProjectionExplorer[.]svc/ProjExplorerQuerySet[(]ProjectionName='[A-Za-z0-9_]+'[)]/IfsApp[.]ProjectionExplorer[.]ProjExplorerQuery_(Activate|Deactivate)DES$", "")) = 0);
+
+private function headerTextOk(s: text, maxLen: number): boolean =>
+    len(s) <= maxLen and len(regexReplace(s, "[A-Za-z0-9/;=,.+ *_-]", "")) = 0;
+
+private function restHeaders(a: CleanArgs): {} {
+    let list = [new Header { Name: "Accept", Value: case when len(a.accept) > 0 then a.accept else "application/json, application/xml, text/plain" end }];
+    if (len(a.contentType) > 0):
+        list = list & [new Header { Name: "Content-Type", Value: a.contentType }];
+    if (len(a.prefer) > 0):
+        list = list & [new Header { Name: "Prefer", Value: a.prefer }];
+    if (len(a.etag) > 0):
+        list = list & [new Header { Name: "If-Match", Value: a.etag }];
+    return Record.fromMembers(list.map(h => Record.getMembers(h)).map(x => { label: str(x.value[0]), value: x.value[1] }))
+}
+
+private function restRequest(a: CleanArgs) =>
+    HTTP.request(finalUrl, options with { method: a.method, headers: restHeaders(a), body: a.body } ) given {
+        finalUrl = case when baseUrl is text then baseUrl & basePath & a.path else basePath & a.path end,
+        baseUrl = ContextParams.get("BaseURL"),
+        options = case when oidcParams is HTTP.OpenIDConnectParameters then { continueOnError: true, authParameters: oidcParams } else { continueOnError: true } end,
+        oidcParams = ContextParams.get("OIDC")
+    }
+
+/** The allowlisted "rest" operation. The path starts with "/<Projection>.svc/" (the part after /main/ifsapplications/projection/v1). */
+private function runRest(a: CleanArgs): text {
+    let method = a.method;
+    let allowed = case
+        when method == "GET" then readAllowed(a.path)
+        when method == "POST" or method == "PATCH" then writeAllowed(a.path)
+        else false
+    end;
+    if (not allowed or len(a.body) > 3000000 or len(a.etag) > 300 or len(regexReplace(a.etag, "[A-Za-z0-9_/=+\". ,:;()-]", "")) > 0
+        or not headerTextOk(a.contentType, 100) or not headerTextOk(a.accept, 200) or not headerTextOk(a.prefer, 60)):
+        return JSON.serialize(fail(400, `{method} {a.path} is not allowed.`));
+    let response = restRequest(a);
+    let contents = response.asText();
+    let okStatus = response.statusCode >= 200 and response.statusCode < 300;
+    return JSON.serialize({ ok: okStatus, status: response.statusCode, error: case when okStatus then null else contents end, etag: null, next: null, body: case when okStatus then contents else "" end });
+}
+
+/** Runs one allowed operation. `page` is reserved for paging (@odata.nextLink); phase 1 returns one page. */
+function Run(op: text, argsJson: text, page: text?): text {
+    let raw = JSON.deserialize<ProxyArgs>(case when len(argsJson) > 0 then argsJson else "{}" end);
+    let args = { prefix: isNull(raw.prefix, ""), name: isNull(raw.name, ""), id: isNull(raw.id, -1), processKey: isNull(raw.processKey, ""), version: isNull(raw.version, ""), method: isNull(raw.method, "GET"), path: isNull(raw.path, ""), body: isNull(raw.body, ""), etag: isNull(raw.etag, ""), contentType: isNull(raw.contentType, ""), accept: isNull(raw.accept, ""), prefer: isNull(raw.prefer, "") };
+    if op == "rest":
+        return runRest(args);
+    let path = pathOf(op, args);
+    if path is null:
+        return JSON.serialize(fail(400, `Operation {op} is not allowed or an argument is invalid.`));
+    let response = request(path);
+    let contents = response.asText();
+    let okStatus = response.statusCode >= 200 and response.statusCode < 300;
+    return JSON.serialize({ ok: okStatus, status: response.statusCode, error: case when okStatus then null else contents end, etag: null, next: null, body: case when okStatus then contents else "" end });
+}
