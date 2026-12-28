@@ -8,17 +8,18 @@
   const S = { check: null, connector: null, env: null, webhookUrl: null, pkg: "NovacuraBuddy", reached: 1, done: new Set(), failed: null };
 
   /** Plain words for the typical failures; the raw text always stays under Details. */
-  function explain(raw) {
+  function explain(raw, fromFlow) {
     const m = String(raw || "");
     if (/No Novacura Flow session|open or interact/i.test(m)) return ["Buddy has no Flow session yet.", "Open a Flow page in this browser (a flow in the Designer, for example), click once on it, then try again."];
     if (/Flow organi[sz]ation|Open a Flow Designer or Flow page once/i.test(m)) return ["Buddy does not know your Flow organisation yet.", "Open any flow in the Designer once, then try again."];
-    if (/\b(401|403)\b|unauthori[sz]ed|forbidden/i.test(m)) return ["Flow refused the request.", "Your Flow session may have expired, or your Flow account may not be allowed to do this. Reload the Flow page, sign in again, then try again."];
-    if (/\b5\d\d\b/.test(m)) return ["Flow reported a problem on its side.", "Wait a minute and try again."];
+    if (fromFlow && /\b(401|403)\b|unauthori[sz]ed|forbidden/i.test(m)) return ["Flow refused the request.", "Your Flow session may have expired, or your Flow account may not be allowed to do this. Reload the Flow page, sign in again, then try again."];
+    if (fromFlow && /\b5\d\d\b/.test(m)) return ["Flow reported a problem on its side.", "Wait a minute and try again."];
     if (/failed to fetch|networkerror|network/i.test(m)) return ["Buddy could not reach Flow.", "Check your internet connection and that the Flow page is still open, then try again."];
+    if (!fromFlow) return ["Buddy hit a problem.", "Try again. Parts that were already created are found again and skipped, so nothing is created twice. The message under Details says what happened; send it to whoever supports Buddy if it keeps failing."];
     return ["Flow answered with an error.", "Try again. Parts that were already created are found again and skipped, so nothing is created twice. If it keeps failing, send the details to whoever supports Buddy."];
   }
-  function errorBox(el, headline, raw, retryBtnId, retryLabel) {
-    const [what, todo] = explain(raw);
+  function errorBox(el, headline, raw, retryBtnId, retryLabel, fromFlow) {
+    const [what, todo] = explain(raw, fromFlow);
     el.hidden = false;
     el.innerHTML = `<div><strong>${esc(headline)}</strong> ${esc(what)}</div><div>${esc(todo)}</div>` +
       (retryBtnId ? `<div><button class="btn-primary" id="${retryBtnId}">${esc(retryLabel || "Try again")}</button></div>` : "") +
@@ -57,7 +58,7 @@
     $("fsCheckErr").hidden = true;
     const r = await send({ type: "FP_SETUP_STATE", packageName: S.pkg, envId: S.env || undefined });
     btn.disabled = false; btn.textContent = "Check Flow"; $("fsCheckMsg").textContent = "";
-    if (!r.ok) { S.failed = 1; render(); const b = errorBox($("fsCheckErr"), "The check did not work.", r.error, "fsCheckRetry"); b.addEventListener("click", check); return; }
+    if (!r.ok) { S.failed = 1; render(); const b = errorBox($("fsCheckErr"), "The check did not work.", r.error, "fsCheckRetry", undefined, r.service === "connect"); b.addEventListener("click", check); return; }
     S.failed = null; S.check = r;
     const st = r.state, envName = (r.environments.find((e) => e.id === r.envId) || {}).name || "the environment";
     const mod = st.moduleState;
@@ -114,7 +115,7 @@
       return found(w[0], w[1], label, p.status === "skipped" && p.detail ? p.detail : w[2]);
     }).join("");
   }
-  chrome.runtime.onMessage.addListener((m) => { if (m && m.type === "FP_PROGRESS" && partState[m.part]) { partState[m.part] = { status: m.status, detail: m.detail }; drawParts(); } });
+  chrome.runtime.onMessage.addListener((m) => { if (m && m.type === "FP_PROGRESS" && partState[m.part]) { partState[m.part] = { status: m.status, detail: m.detail, service: m.service }; drawParts(); } });
   async function run() {
     const btn = $("fsRun");
     btn.hidden = false; btn.disabled = true; btn.textContent = "Setting up…"; $("fsRunErr").hidden = true; $("fsRunMsg").textContent = "Please keep this window and your Flow tab open.";
@@ -125,7 +126,8 @@
     if (!r.ok || failedPart) {
       S.failed = 3; render(); btn.hidden = true;
       const raw = (failedPart && partState[failedPart[0]].detail) || r.error;
-      const b = errorBox($("fsRunErr"), failedPart ? `${failedPart[1]} could not be set up.` : "The setup stopped.", raw, "fsRunRetry", "Try again from here");
+      const fromFlow = failedPart ? partState[failedPart[0]].service === "connect" : r.service === "connect";
+      const b = errorBox($("fsRunErr"), failedPart ? `${failedPart[1]} could not be set up.` : "The setup stopped.", raw, "fsRunRetry", "Try again from here", fromFlow);
       b.addEventListener("click", () => { resetParts(); run(); });
       return;
     }

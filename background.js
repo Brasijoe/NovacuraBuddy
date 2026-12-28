@@ -1574,7 +1574,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     } catch (e) {
       logError("Message", message.type, "failed:", e.message, e.stack);
       if (e.service === "connect" && e.status === 401) flowToken.clear();
-      sendResponse({ ok: false, error: e.message, code: e.code, needsMasterPassword: e.code === "MASTER_PASSWORD_REQUIRED" });
+      sendResponse({ ok: false, error: e.message, service: e.service, httpStatus: e.status, code: e.code, needsMasterPassword: e.code === "MASTER_PASSWORD_REQUIRED" });
     }
   })();
   return true; // keep the message channel open for the async response
