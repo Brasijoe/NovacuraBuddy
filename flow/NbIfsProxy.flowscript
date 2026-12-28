@@ -138,7 +138,7 @@ private function runRest(a: CleanArgs): text {
         when method == "POST" or method == "PATCH" then writeAllowed(a.path)
         else false
     end;
-    if (not allowed or len(a.body) > 3000000 or len(a.etag) > 300 or len(regexReplace(a.etag, "[A-Za-z0-9_/=+\". ,:;()-]", "")) > 0
+    if (not allowed or len(a.body) > 3000000 or len(a.etag) > 300 or len(regexReplace(a.etag, '[A-Za-z0-9_/=+". ,:;()-]', "")) > 0
         or not headerTextOk(a.contentType, 100) or not headerTextOk(a.accept, 200) or not headerTextOk(a.prefer, 60)):
         return JSON.serialize(fail(400, `{method} {a.path} is not allowed.`));
     let response = restRequest(a);
