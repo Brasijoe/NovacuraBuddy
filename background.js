@@ -815,8 +815,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           if (env.isProduction && !message.confirmProduction) throw new Error("That is a production environment. Confirm it explicitly to deploy there.");
           const steps = [];
           const result = await FlowProxySetup.run({ flowFetch, orgId, connector, envId: env.id, packageName: message.packageName || undefined, log: (m) => steps.push(m), progress: (p) => { try { chrome.runtime.sendMessage({ type: "FP_PROGRESS", runId: message.runId, ...p }, () => void chrome.runtime.lastError); } catch { /* no wizard open */ } } });
-          if (result.webhookUrl) await instanceStore.setConnection(message.baseUrl, { mode: (await instanceStore.getInstance(message.baseUrl)).mode || "direct", flowProxy: { url: result.webhookUrl, orgId, packageId: result.packageId, connectorId: connector.id, envId: env.id } });
-          return sendResponse({ ok: true, steps, needsUpdate: !!result.needsUpdate, webhookUrl: result.webhookUrl || null });
+          if (result.webhookUrl && !result.connectorMismatch) await instanceStore.setConnection(message.baseUrl, { mode: (await instanceStore.getInstance(message.baseUrl)).mode || "direct", flowProxy: { url: result.webhookUrl, orgId, packageId: result.packageId, connectorId: connector.id, envId: env.id } });
+          return sendResponse({ ok: true, steps, needsUpdate: !!result.needsUpdate, connectorMismatch: result.connectorMismatch || null, webhookUrl: result.connectorMismatch ? null : (result.webhookUrl || null) });
         }
         case "RENAME_INSTANCE":
           await instanceStore.renameInstance(message.baseUrl, message.name);

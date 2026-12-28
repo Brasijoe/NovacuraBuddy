@@ -10,7 +10,7 @@
   /** Plain words for the typical failures; the raw text always stays under Details. */
   function explain(raw, fromFlow) {
     const m = String(raw || "");
-    if (/Url is not a absolute url/i.test(m)) return ["The IFS connector has no usable address when the automation runs.", "This usually means the chosen connector needs a signed-in user. Use the automation connector instead (go back to step 2, choose it and run step 3 again)."];
+    if (/Url is not a absolute url/i.test(m)) return ["The IFS connector has no usable address when the automation runs.", "This usually means the chosen connector needs a signed-in user. Use the automation connector instead. If a flow with the other connector already exists in the package, Buddy will not change it: use a new package name in step 1, or change the connector in the flow by hand."];
     if (/No Novacura Flow session|open or interact/i.test(m)) return ["Buddy has no Flow session yet.", "Open a Flow page in this browser (a flow in the Designer, for example), click once on it, then try again."];
     if (/Flow organi[sz]ation|Open a Flow Designer or Flow page once/i.test(m)) return ["Buddy does not know your Flow organisation yet.", "Open any flow in the Designer once, then try again."];
     if (fromFlow && /\b(401|403)\b|unauthori[sz]ed|forbidden/i.test(m)) return ["Flow refused the request.", "Your Flow session may have expired, or your Flow account may not be allowed to do this. Reload the Flow page, sign in again, then try again."];
@@ -157,6 +157,12 @@
       const fromFlow = failedPart ? partState[failedPart[0]].service === "connect" : r.service === "connect";
       const b = errorBox($("fsRunErr"), failedPart ? `${failedPart[1]} could not be set up.` : "The setup stopped.", raw, "fsRunRetry", "Try again from here", fromFlow);
       b.addEventListener("click", run);
+      return;
+    }
+    if (r.connectorMismatch) {
+      S.failed = 3; render(); btn.hidden = true;
+      const el = $("fsRunErr"); el.hidden = false;
+      el.innerHTML = `<div><strong>The flow in Flow uses another connector.</strong></div><div>The flow in Flow already uses the connector <strong>${esc(r.connectorMismatch.existing.name)}</strong>, you chose <strong>${esc(r.connectorMismatch.chosen.name)}</strong>. Nothing was changed. Use a new package name (step 1) or change the connector in the flow by hand.</div>`;
       return;
     }
     if (r.needsUpdate) { S.failed = 3; render(); const el = $("fsRunErr"); el.hidden = false; el.innerHTML = "<div><strong>The module in Flow is older than this Buddy's.</strong></div><div>Nothing was changed. Ask whoever maintains the module to update it, then start again from step 1.</div>"; return; }
