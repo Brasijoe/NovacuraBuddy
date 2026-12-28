@@ -780,13 +780,22 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           await instanceStore.setConnection(message.baseUrl, { mode: message.mode, flowProxy: message.url ? { url: String(message.url).trim() } : undefined, apiKey: message.apiKey }, key);
           return sendResponse({ ok: true });
         }
+        case "FP_PROBE": { // before anything is saved: which IFS does this endpoint reach? (address from the answer's @odata.context)
+          const client = FlowProxy.createFlowProxyClient({ url: String(message.url || "").trim(), apiKey: message.apiKey });
+          const started = Date.now();
+          const r = await client.callJson("ifs.version", {});
+          const row = (r.value && r.value[0]) || r;
+          return sendResponse({ ok: true, ms: Date.now() - started, ifsOrigin: FlowProxy.ifsOriginOf(r), featureUpdate: row.FeatureUpdate || row.FEATURE_UPDATE || null, serviceUpdate: row.ServiceUpdate || row.SERVICE_UPDATE || null });
+        }
         case "FP_TEST": { // one real call through the endpoint: the IFS version (Buddy never touches IFS itself)
           const proxy = await instanceStore.getFlowProxy(message.baseUrl, await masterKey());
           const client = FlowProxy.createFlowProxyClient({ url: proxy.url, apiKey: proxy.apiKey });
           const started = Date.now();
           const r = await client.callJson("ifs.version", {});
           const row = (r.value && r.value[0]) || r;
-          return sendResponse({ ok: true, ms: Date.now() - started, featureUpdate: row.FeatureUpdate || row.FEATURE_UPDATE || null, serviceUpdate: row.ServiceUpdate || row.SERVICE_UPDATE || null, raw: r.value ? undefined : Object.keys(r).slice(0, 5) });
+          const ifsOrigin = FlowProxy.ifsOriginOf(r);
+          const addressMismatch = !!(ifsOrigin && new URL(IfsInstances.normalizeBaseUrl(message.baseUrl)).origin !== ifsOrigin);
+          return sendResponse({ ok: true, ms: Date.now() - started, ifsOrigin, addressMismatch, featureUpdate: row.FeatureUpdate || row.FEATURE_UPDATE || null, serviceUpdate: row.ServiceUpdate || row.SERVICE_UPDATE || null, raw: r.value ? undefined : Object.keys(r).slice(0, 5) });
         }
         case "FP_ORGS": { // the Flow organisations of the signed-in user, and the one last seen in a Designer tab (only a preselection)
           const { [LAST_FLOW_ORG_KEY]: lastOrgId } = await chrome.storage.local.get(LAST_FLOW_ORG_KEY);
