@@ -65,7 +65,9 @@
     const r = await send({ type: "LIST_INSTANCES" });
     S.instances = r.ok ? r.instances : [];
     $("fsInst").innerHTML = '<option value="">Choose an instance…</option>' + S.instances.map((i) => `<option value="${esc(i.baseUrl)}">${esc(i.name)} (${esc(i.baseUrl)})</option>`).join("") + '<option value="__new__">New instance…</option>';
-    $("fsInst").value = ""; // never preselected: the guide writes to the instance the user names here
+    // Never preselected from Settings: the guide writes to the instance the user names here. Only the "module needs an update" bar passes one on (it is the one in question).
+    const asked = new URLSearchParams(location.search).get("baseUrl");
+    $("fsInst").value = asked && S.instances.some((i) => i.baseUrl === asked) ? asked : "";
     onInst();
   }
   $("fsInst").addEventListener("change", onInst);
