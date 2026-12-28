@@ -780,6 +780,19 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           await instanceStore.setConnection(message.baseUrl, { mode: message.mode, flowProxy: message.url ? { url: String(message.url).trim() } : undefined, apiKey: message.apiKey }, key);
           return sendResponse({ ok: true });
         }
+        case "FP_ADD_FLOW_INSTANCE": { // name + endpoint + key only: the IFS address comes from the endpoint's own answer
+          const url = String(message.url || "").trim();
+          const client = FlowProxy.createFlowProxyClient({ url, apiKey: message.apiKey });
+          const r = await client.callJson("ifs.version", {});
+          const origin = FlowProxy.ifsOriginOf(r);
+          if (!origin) throw new Error("The endpoint answered, but its answer does not say which IFS it reached, so no instance was created. Please update the NbIfsProxy module in Flow.");
+          const key = await masterKey();
+          const existing = (await instanceStore.listInstances()).find((x) => IfsInstances.normalizeBaseUrl(x.baseUrl) === IfsInstances.normalizeBaseUrl(origin));
+          if (existing) throw new Error(`The endpoint reaches ${origin}, which is already the instance "${existing.name}". Nothing was saved. Switch that instance to Via Flow instead.`);
+          await instanceStore.saveFlowInstance(origin, message.name);
+          await instanceStore.setConnection(origin, { mode: "flow", flowProxy: { url }, apiKey: message.apiKey }, key);
+          return sendResponse({ ok: true, baseUrl: IfsInstances.normalizeBaseUrl(origin), ifsOrigin: origin, featureUpdate: null });
+        }
         case "FP_PROBE": { // before anything is saved: which IFS does this endpoint reach? (address from the answer's @odata.context)
           const client = FlowProxy.createFlowProxyClient({ url: String(message.url || "").trim(), apiKey: message.apiKey });
           const started = Date.now();
