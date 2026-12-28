@@ -43,6 +43,7 @@ document.getElementById("error").addEventListener("click", () => clearError(true
 async function sendOrShowError(message, sticky) {
   const response = await send(message);
   offerModuleUpdateGuide(response, message && message.baseUrl);
+  offerUnlock(response);
   if (response && response.needsMasterPassword) refreshLockStatus();
   if (!response.ok) {
     showError(response.error || "Something went wrong.", sticky);
@@ -183,6 +184,7 @@ function renderUnlockForm(container) {
 /** The text for a failed background response; a locked credential store gets the unlock hint. */
 function explainLocked(response) {
   offerModuleUpdateGuide(response);
+  offerUnlock(response);
   return response.needsMasterPassword
     ? "Saved credentials are locked — unlock them in the NovacuraBuddy side panel, then try again."
     : response.error;
@@ -218,5 +220,24 @@ function offerModuleUpdateGuide(response, baseUrl) {
   close.textContent = "Dismiss";
   close.addEventListener("click", () => { bar.hidden = true; });
   bar.append(text, btn, close);
+  bar.hidden = false;
+}
+
+/** A response with needsMasterPassword (the saved credentials are locked): a visible bar with the unlock form, in every tab
+ *  and for Direct and Via Flow alike (the side panel's own unlock row can be out of sight in the retracted header).
+ *  It goes away by itself once the credentials are unlocked ("ifs-unlocked"). */
+function offerUnlock(response) {
+  if (!response || !response.needsMasterPassword) return;
+  let bar = document.getElementById("unlockBar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "unlockBar";
+    bar.className = "banner banner-warning unlock-bar";
+    const anchor = document.getElementById("error") || document.body.firstChild;
+    anchor.parentNode.insertBefore(bar, anchor.nextSibling);
+    document.addEventListener("ifs-unlocked", () => { bar.hidden = true; });
+  }
+  if (!bar.hidden && bar.childElementCount) return; // already showing: keep what the user is typing
+  renderUnlockForm(bar);
   bar.hidden = false;
 }

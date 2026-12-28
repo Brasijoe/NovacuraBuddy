@@ -1,7 +1,35 @@
 // Setup guide for IFS access via Flow: its own window, one step at a time, live feedback per part.
 (() => {
   const $ = (id) => document.getElementById(id);
-    const send = (m) => new Promise((res) => chrome.runtime.sendMessage(m, (r) => res(chrome.runtime.lastError || !r ? { ok: false, error: (chrome.runtime.lastError && chrome.runtime.lastError.message) || "No answer from Buddy's background page." } : r)));
+    const rawSend = (m) => new Promise((res) => chrome.runtime.sendMessage(m, (r) => res(chrome.runtime.lastError || !r ? { ok: false, error: (chrome.runtime.lastError && chrome.runtime.lastError.message) || "No answer from Buddy's background page." } : r)));
+  // A locked credential store: show the unlock form in the guide, then repeat the same request and carry on.
+  let unlockWaiters = null;
+  function askUnlock() {
+    const bar = $("fsUnlock");
+    bar.hidden = false;
+    bar.innerHTML = `<div><strong>Credentials are locked.</strong> Enter the master password to unlock them; the guide then continues.</div><div class="fs-actions"><input type="password" id="fsUnlockPw" placeholder="Master password" autocomplete="off" /><button class="btn-primary" id="fsUnlockGo">Unlock</button><span id="fsUnlockMsg" class="fs-msg"></span></div>`;
+    const go = async () => {
+      const pw = $("fsUnlockPw").value;
+      if (!pw) { $("fsUnlockMsg").textContent = "Enter the master password first."; return; }
+      $("fsUnlockMsg").textContent = "Unlocking…";
+      const u = await rawSend({ type: "UNLOCK", masterPassword: pw });
+      if (!u.ok) { $("fsUnlockMsg").textContent = u.error || "The master password was not accepted."; return; }
+      bar.hidden = true; const w = unlockWaiters; unlockWaiters = null; w.forEach((f) => f());
+    };
+    $("fsUnlockGo").addEventListener("click", go);
+    $("fsUnlockPw").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    $("fsUnlockPw").focus();
+  }
+  const send = async (m) => {
+    const r = await rawSend(m);
+    if (!r.needsMasterPassword || m.type === "UNLOCK") return r;
+    return new Promise((resolve) => {
+      const first = !unlockWaiters; unlockWaiters = unlockWaiters || [];
+      unlockWaiters.push(() => resolve(send(m)));
+      if (first) askUnlock();
+    });
+  };
+  let lastLocked = null; // the action to repeat once the credentials are unlocked
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const steps = [...document.querySelectorAll(".fs-step")];
   const S = { instances: [], inst: null, meta: null, nameEdited: false, orgId: null, orgName: "", check: null, connector: null, env: null, webhookUrl: null, pkg: "NovacuraBuddy", reached: 1, done: new Set(), failed: null };

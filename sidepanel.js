@@ -76,6 +76,9 @@ document.addEventListener("ifs-unlocked", () => {
   if (name === "flow-deps") fdOnShow();
   if (name === "quick-reports" && !qrLoadedOnce) refreshQuickReports();
   if (name === "custom-lus" && !clLoadedOnce) refreshCustomLus();
+  if (["module-compare", "classic-migration", "event-triggers", "commit-chain"].includes(name)) runOnShow(name);
+  refreshInstances();
+  refreshProjections();
 });
 
 for (const tab of TABS) document.getElementById(`tab-${tab}`).addEventListener("click", () => showTab(tab));

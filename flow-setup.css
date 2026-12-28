@@ -44,3 +44,5 @@ body.fs-page { margin: 0; padding: 24px 28px 48px; max-width: 640px; box-sizing:
 .fs-done h2 { margin: 0; color: var(--accent-green); }
 .fs-ctx { color: var(--ink-muted); font-size: 13px; padding: 4px 8px; background: var(--surface-raised); border-radius: 6px; align-self: flex-start; }
 .fs-inst { color: var(--ink-muted); font-size: 13px; font-weight: 400; }
+.fs-unlock { border-color: var(--accent-orange); margin-bottom: 12px; }
+.fs-unlock strong { color: var(--accent-orange); }
