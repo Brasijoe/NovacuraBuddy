@@ -113,7 +113,8 @@ private function headerTextOk(s: text, maxLen: number): boolean =>
     len(s) <= maxLen and len(regexReplace(s, "[A-Za-z0-9/;=,.+ *_-]", "")) = 0;
 
 private function restHeaders(a: CleanArgs): {} {
-    let list = [new Header { Name: "Accept", Value: case when len(a.accept) > 0 then a.accept else "application/json, application/xml, text/plain" end }];
+    // No Accept from the caller means */* (what a plain fetch sends), so IFS answers exactly as it does for a direct call: $metadata as XML, lists as JSON.
+    let list = [new Header { Name: "Accept", Value: case when len(a.accept) > 0 then a.accept else "*/*" end }];
     if (len(a.contentType) > 0):
         list = list & [new Header { Name: "Content-Type", Value: a.contentType }];
     if (len(a.prefer) > 0):
