@@ -143,7 +143,7 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
     if (!baseUrl) return setCheckHint("Choose an IFS instance first.");
     const origin = new URL(baseUrl).origin;
     // Must run inside the click's user gesture, before any other await.
-    const allowed = await new Promise((resolve) => chrome.permissions.request({ origins: [origin + "/*"] }, resolve));
+    const allowed = picker.modeOf(baseUrl) === "flow" ? true : await new Promise((resolve) => chrome.permissions.request({ origins: [origin + "/*"] }, resolve)); // Via Flow: Buddy never contacts this IFS itself
     if (!allowed) return setCheckHint(`Permission for ${origin} was not granted.`);
     checkBtn.disabled = true;
     try {
@@ -155,6 +155,7 @@ function renderClDeployForm(container, getLus, { send, onError, onClose, moduleF
         for (const u of who.users) checkUsers.append(new Option(u.name === u.id ? u.id : `${u.id} — ${u.name}`, u.id));
         detected = { baseUrl, user: who.user };
         if (who.user) checkUser.value = who.user;
+        else if (who.viaFlow) { checkUser.value = ""; return setCheckHint("This instance is Via Flow, so Buddy cannot read the IFS user from a token. Pick the IFS user that the Flow IFS connector signs in as (the list has the active IFS users), then check again."); }
         else { checkUser.value = ""; return setCheckHint(`Could not tell which IFS user the client "${who.clientId || ""}" runs as (tried: ${who.candidates.join(", ") || "nothing"}). Enter the user and check again.`); }
       }
       const user = checkUser.value.trim();

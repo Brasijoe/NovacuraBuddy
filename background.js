@@ -1083,9 +1083,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           if (!userId) throw new Error(`Could not find your Flow user id (whoAmI fields: ${Object.keys(me).join(", ") || "none"}; token claims: ${Object.keys(claims).join(", ") || "none"}).`);
           return sendResponse({ ok: true, token, userId });
         }
+        case "IFS_FETCH": { // a page of the extension (which cannot route fetch itself) reads IFS of a Via-Flow instance through the background's routed fetch
+          const origin = new URL(message.url).origin;
+          if (!(await flowInstanceOfOrigin(origin))) throw new Error("IFS_FETCH is only for instances set to Via Flow.");
+          const res = await fetch(message.url, message.init || {});
+          return sendResponse({ ok: true, status: res.status, text: await res.text() });
+        }
         case "CM_IFS_TOKEN": { // Flow Classic Migration: an IFS token to read projection metadata for module generation
           const via = await instanceStore.getInstance(message.baseUrl);
-          if (via && via.mode === "flow") throw Object.assign(new Error(`${via.name || message.baseUrl} is connected via Flow. Flow Classic Migration reads IFS from the page itself and is not available through Flow yet.`), { code: "NOT_VIA_FLOW" });
+          if (via && via.mode === "flow") return sendResponse({ ok: true, token: "via-flow", viaFlow: true, origin: new URL(via.baseUrl).origin }); // the page then fetches through IFS_FETCH
           return sendResponse({ ok: true, token: await instanceStore.getIfsAuthToken(message.baseUrl, await masterKey()) });
         }
         case "FT_ORGS":
@@ -1265,7 +1271,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const candidates = LuPermissions.userCandidates(claims, instance && instance.clientId);
           const sets = await IfsClient.step("Read PermissionSetHandling metadata", () => IfsPermissions.entitySets(client));
           const users = await IfsPermissions.listUsers(client, sets);
-          return sendResponse({ ok: true, candidates, user: LuPermissions.matchUser(candidates, users), clientId: (instance && instance.clientId) || null, users });
+          return sendResponse({ ok: true, candidates, user: LuPermissions.matchUser(candidates, users), clientId: (instance && instance.clientId) || null, users, viaFlow: !!(instance && instance.mode === "flow") });
         }
         case "PC_COMPARE": { // permission check: required projections against a user's or permission sets' grants (read-only)
           const client = IfsClient.forInstance({ instanceStore, baseUrl: message.baseUrl, masterKey: await masterKey() });

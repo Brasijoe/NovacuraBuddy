@@ -7,9 +7,11 @@ function renderPermissionPicker(container, { send, onError, emptySetsText, onCha
   sets.dataset.searchAlways = "1"; // shared panels/combobox.js adds the search field above the list
   container.append(select, sets);
 
+  let allInstances = [];
   (async () => {
     const response = await send({ type: "LIST_INSTANCES" });
     if (!response.ok) return onError(response.error);
+    allInstances = response.instances;
     const instances = response.instances.slice().sort((a, b) => a.name.localeCompare(b.name));
     if (!instances.length) {
       sets.textContent = "No IFS instances yet — add one in Settings.";
@@ -58,6 +60,7 @@ function renderPermissionPicker(container, { send, onError, emptySetsText, onCha
 
   return {
     baseUrl: () => select.value,
+    modeOf: (baseUrl) => { const i = allInstances.find((x) => x.baseUrl === baseUrl); return (i && i.mode) || "direct"; },
     selectedIds: () => [...sets.querySelectorAll("input:checked")].map((b) => b.value),
     instanceLabel: (baseUrl) => {
       const option = [...select.options].find((o) => o.value === baseUrl);

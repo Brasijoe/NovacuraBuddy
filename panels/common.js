@@ -185,3 +185,28 @@ function explainLocked(response) {
     ? "Saved credentials are locked — unlock them in the NovacuraBuddy side panel, then try again."
     : response.error;
 }
+
+
+/** A page of the extension cannot route fetch to the Flow endpoint itself. For an instance set to Via Flow this wraps the page's fetch so that
+ *  calls to that IFS origin go through the background (IFS_FETCH), which sends them through Flow. Other URLs are left alone. */
+const bridgedIfsOrigins = new Set();
+function bridgeFlowFetch(origin) {
+  if (bridgedIfsOrigins.has(origin)) return;
+  bridgedIfsOrigins.add(origin);
+  if (!window.__nbNativeFetch) {
+    window.__nbNativeFetch = window.fetch.bind(window);
+    window.fetch = async (input, init = {}) => {
+      const url = typeof input === "string" ? input : input.url;
+      let o = null;
+      try { o = new URL(url).origin; } catch { /* relative URL */ }
+      if (!o || !bridgedIfsOrigins.has(o)) return window.__nbNativeFetch(input, init);
+      const raw = init.headers || {};
+      const headers = {};
+      for (const [k, v] of (typeof raw.entries === "function" ? raw.entries() : Object.entries(raw))) headers[k] = String(v);
+      const r = await send({ type: "IFS_FETCH", url, init: { method: init.method || "GET", headers, body: typeof init.body === "string" ? init.body : undefined } });
+      if (!r || !r.ok) throw Object.assign(new Error((r && r.error) || "No answer from the extension."), { code: r && r.code });
+      const noBody = r.status === 204 || r.status === 205 || r.status === 304;
+      return new Response(noBody ? null : r.text, { status: r.status });
+    };
+  }
+}
