@@ -3,6 +3,22 @@
   const $ = (id) => document.getElementById(id);
   const selected = () => currentInstances.find((i) => i.baseUrl === $("fpInstance").value);
 
+  // runAction() from common.js leaves the button disabled; these buttons are used repeatedly, so own helper.
+  function busy(btn, label, statusId, fn) {
+    const orig = btn.textContent;
+    btn.disabled = true; btn.textContent = label;
+    $(statusId).textContent = "";
+    Promise.resolve().then(fn).catch((e) => { $(statusId).textContent = String(e && e.message || e); })
+      .finally(() => { btn.disabled = false; btn.textContent = orig; });
+  }
+  async function call(message, statusId) {
+    const r = await send(message);
+    if (r && r.needsMasterPassword) refreshLockStatus();
+    if (!r || !r.ok) { const m = (r && r.error) || "Something went wrong."; $(statusId).textContent = m; showError(m, true); return null; }
+    clearError();
+    return r;
+  }
+
   function fillInstances() {
     const sel = $("fpInstance");
     const keep = sel.value || currentBaseUrl;
@@ -58,10 +74,10 @@
 
   $("fpTest").addEventListener("click", (e) => {
     const i = selected();
-    if (!i) return;
-    runAction(e.target, "Testing...", async () => {
-      const r = await actionOrShowError({ type: "FP_TEST", baseUrl: i.baseUrl, masterPassword: masterPasswordOf() });
-      if (r) showNotice(`Endpoint OK (${r.ms} ms). IFS version ${r.featureUpdate || "?"} / ${r.serviceUpdate || "?"}, read through Flow.`);
+    if (!i) { $("fpStatus").textContent = "Select an IFS instance first."; return; }
+    busy(e.target, "Testing...", "fpStatus", async () => {
+      const r = await call({ type: "FP_TEST", baseUrl: i.baseUrl, masterPassword: masterPasswordOf() }, "fpStatus");
+      if (r) { $("fpStatus").textContent = `Endpoint OK (${r.ms} ms). IFS version ${r.featureUpdate || "?"} / ${r.serviceUpdate || "?"}, read through Flow.`; }
     });
   });
 
@@ -93,15 +109,15 @@
     $("fpProdRow").hidden = !(e && e.isProduction);
   });
 
-  $("fpCheck").addEventListener("click", (e) => runAction(e.target, "Checking...", async () => {
-    const r = await actionOrShowError({ type: "FP_SETUP_STATE", packageName: $("fpPackage").value.trim(), envId: setup ? $("fpEnv").value : undefined });
+  $("fpCheck").addEventListener("click", (e) => busy(e.target, "Checking...", "fpMsg", async () => {
+    const r = await call({ type: "FP_SETUP_STATE", packageName: $("fpPackage").value.trim(), envId: setup ? $("fpEnv").value : undefined }, "fpMsg");
     if (r) renderState(r);
   }));
 
-  $("fpRun").addEventListener("click", (e) => runAction(e.target, "Setting up...", async () => {
+  $("fpRun").addEventListener("click", (e) => busy(e.target, "Setting up...", "fpMsg", async () => {
     const i = selected();
-    if (!i) { showError("Select an IFS instance first."); return; }
-    const r = await actionOrShowError({ type: "FP_SETUP_RUN", packageName: $("fpPackage").value.trim(), baseUrl: i.baseUrl, connectorId: $("fpConnector").value, envId: $("fpEnv").value, confirmProduction: $("fpProd").checked });
+    if (!i) { $("fpMsg").textContent = "Select an IFS instance above first (the setup stores the endpoint address on it)."; return; }
+    const r = await call({ type: "FP_SETUP_RUN", packageName: $("fpPackage").value.trim(), baseUrl: i.baseUrl, connectorId: $("fpConnector").value, envId: $("fpEnv").value, confirmProduction: $("fpProd").checked }, "fpMsg");
     if (!r) return;
     $("fpLog").textContent = r.steps.join("\n");
     $("fpKeyHelp").hidden = !r.webhookUrl;
