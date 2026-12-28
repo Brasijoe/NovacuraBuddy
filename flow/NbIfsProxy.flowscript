@@ -97,15 +97,16 @@ private function request(url: text) =>
 private function pathChars(s: text): boolean =>
     len(regexReplace(s, "[A-Za-z0-9_$(),=':/?&%@+ *~!.-]", "")) = 0 and len(s.replace("..", "")) = len(s);
 
-/** GET: any path of these IFS projections. */
+/** GET: any path of these IFS projections, and the $metadata / $openapi description of any projection (what module generation reads). */
 private function readAllowed(path: text): boolean =>
     len(path) >= 8 and len(path) <= 4000 and pathChars(path)
-    and len(regexReplace(path, "^/(ProjectionExplorer|PermissionSetHandling|QuickReportHandling|EntityConfigHandling|RoutingAddressesHandling|RoutingRulesHandling|NewEventActionHandling|ConnectConfigurationHandling|CustomEventHandling|WorkFlowBpmnHandling|EventActionHandling|ConfigurationHandling|FndSettings)[.]svc/.*$", "")) = 0;
+    and (len(regexReplace(path, "^/(ProjectionExplorer|PermissionSetHandling|QuickReportHandling|EntityConfigHandling|RoutingAddressesHandling|RoutingRulesHandling|NewEventActionHandling|ConnectConfigurationHandling|CustomEventHandling|WorkFlowBpmnHandling|EventActionHandling|ConfigurationHandling|FndSettings|CustomProjection[A-Za-z0-9_]*)[.]svc/.*$", "")) = 0
+    or len(regexReplace(path, "^/[A-Za-z0-9_]+[.]svc/[$](metadata|openapi)[A-Za-z0-9_$(),=':/?&%@+ *~!.-]*$", "")) = 0);
 
 /** POST / PATCH: only the projections Buddy changes; Projection Explorer only for Activate / Deactivate. */
 private function writeAllowed(path: text): boolean =>
     pathChars(path) and len(path) <= 4000 and
-    (len(regexReplace(path, "^/(PermissionSetHandling|QuickReportHandling|EntityConfigHandling|RoutingAddressesHandling|RoutingRulesHandling|NewEventActionHandling|ConnectConfigurationHandling|CustomEventHandling)[.]svc/.*$", "")) = 0
+    (len(regexReplace(path, "^/(PermissionSetHandling|QuickReportHandling|EntityConfigHandling|RoutingAddressesHandling|RoutingRulesHandling|NewEventActionHandling|ConnectConfigurationHandling|CustomEventHandling|CustomProjection[A-Za-z0-9_]*)[.]svc/.*$", "")) = 0
      or len(regexReplace(path, "^/ProjectionExplorer[.]svc/ProjExplorerQuerySet[(]ProjectionName='[A-Za-z0-9_]+'[)]/IfsApp[.]ProjectionExplorer[.]ProjExplorerQuery_(Activate|Deactivate)DES$", "")) = 0);
 
 private function headerTextOk(s: text, maxLen: number): boolean =>

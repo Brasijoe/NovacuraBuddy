@@ -882,7 +882,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           if (!env) throw new Error("Choose the environment first.");
           if (env.isProduction && !message.confirmProduction) throw new Error("That is a production environment. Confirm it explicitly to deploy there.");
           const steps = [];
-          const result = await FlowProxySetup.run({ flowFetch, orgId, connector, envId: env.id, packageName: message.packageName || undefined, log: (m) => steps.push(m) });
+          const result = await FlowProxySetup.run({ flowFetch, orgId, connector, envId: env.id, packageName: message.packageName || undefined, updateModule: !!message.updateModule, log: (m) => steps.push(m) });
           if (result.webhookUrl) await instanceStore.setConnection(message.baseUrl, { mode: (await instanceStore.getInstance(message.baseUrl)).mode || "direct", flowProxy: { url: result.webhookUrl, orgId, packageId: result.packageId, connectorId: connector.id, envId: env.id } });
           return sendResponse({ ok: true, steps, needsUpdate: !!result.needsUpdate, webhookUrl: result.webhookUrl || null });
         }
