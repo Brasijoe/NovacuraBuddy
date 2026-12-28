@@ -85,6 +85,14 @@ const UPDATE_INFO_KEY = "updateInfo";
 const FLOW_DEPS_PREFIX = "flowDeps:"; // + baseUrl, chrome.storage.local: the last dependency scan
 const MODULE_COMPARE_PREFIX = "moduleCompare:"; // + orgId|packageId|baseUrl, chrome.storage.local: the last module compare
 const MODULE_COMPARE_MARKS_KEY = "moduleCompareMarks"; // { [result key]: { orgId, packageId, baseUrl, scannedAt, flows: flowMarks } }
+/** The endpoint address typed by the user, or a plain-words error (never the browser's raw "Invalid URL"). */
+function checkedEndpointUrl(value) {
+  const url = String(value || "").trim();
+  if (!url) throw new Error("Please enter the endpoint address (the webhook URL of the Flow automation, https://run.novacura.com/...).");
+  let u; try { u = new URL(url); } catch { throw new Error("The endpoint address is not a web address. Paste the full webhook URL, starting with https://."); }
+  if (u.protocol !== "https:") throw new Error("The endpoint address must start with https://.");
+  return url;
+}
 const moduleCompareKey = (m) => `${MODULE_COMPARE_PREFIX}${m.orgId}|${m.packageId || ""}|${IfsInstances.normalizeBaseUrl(m.baseUrl)}`;
 const UPDATE_DISMISSED_KEY = "updateDismissed";
 const UPDATE_CHECKED_AT_KEY = "updateCheckedAt";
@@ -781,7 +789,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return sendResponse({ ok: true });
         }
         case "FP_ADD_FLOW_INSTANCE": { // name + endpoint + key only: the IFS address comes from the endpoint's own answer
-          const url = String(message.url || "").trim();
+          const url = checkedEndpointUrl(message.url);
+          if (!String(message.apiKey || "").trim()) throw new Error("Please enter the access key.");
           const client = FlowProxy.createFlowProxyClient({ url, apiKey: message.apiKey });
           const r = await client.callJson("ifs.version", {});
           const origin = FlowProxy.ifsOriginOf(r);
@@ -799,7 +808,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return sendResponse({ ok: true, baseUrl: IfsInstances.normalizeBaseUrl(origin), ifsOrigin: origin, attached: !!existing, name: existing ? existing.name : message.name });
         }
         case "FP_PROBE": { // before anything is saved: which IFS does this endpoint reach? (address from the answer's @odata.context)
-          const client = FlowProxy.createFlowProxyClient({ url: String(message.url || "").trim(), apiKey: message.apiKey });
+          const client = FlowProxy.createFlowProxyClient({ url: checkedEndpointUrl(message.url), apiKey: message.apiKey });
           const started = Date.now();
           const r = await client.callJson("ifs.version", {});
           const row = (r.value && r.value[0]) || r;
