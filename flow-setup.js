@@ -117,22 +117,17 @@
       st.packageId ? found("ok", "✓", `Package ${S.pkg}`, "exists") : found("warn", "+", `Package ${S.pkg}`, "missing, Buddy will create it"),
       mod === "current" ? found("ok", "✓", "Module NbIfsProxy", "exists and is up to date")
         : mod === "missing" ? found("warn", "+", "Module NbIfsProxy", "missing, Buddy will create it")
-        : mod === "outdated" ? found("bad", "!", "Module NbIfsProxy", "exists but is older than this Buddy's")
+        : mod === "outdated" ? found("warn", "!", "Module NbIfsProxy", "older than this Buddy's, can be updated in step 3")
         : found("warn", "?", "Module NbIfsProxy", "exists, could not be compared"),
       st.component ? found("ok", "✓", "Flow “Buddy IFS Proxy Read”", "exists") : found("warn", "+", "Flow “Buddy IFS Proxy Read”", "missing, Buddy will create it"),
       st.automation ? found("ok", "✓", "Automation", "exists") : found("warn", "+", "Automation", "missing, Buddy will create, commit and deploy it"),
       st.webhookUrl ? found("ok", "✓", `Webhook (${envName})`, "is on") : found("warn", "+", `Webhook (${envName})`, "is off, Buddy will switch it on")
     ];
     $("fsFound").innerHTML = items.join("");
-    if (mod === "outdated") {
-      S.failed = 1; render();
-      const el = $("fsCheckErr"); el.hidden = false;
-      el.innerHTML = "<div><strong>The module in Flow is older than this Buddy's.</strong></div><div>Buddy never changes an existing module on its own, so the setup stops here. Ask whoever maintains the NbIfsProxy module in this package to update it, or use another package name above and check again.</div>";
-      return;
-    }
     const missing = items.filter((x) => x.includes("fs-warn")).length;
     $("fsConnector").innerHTML = r.connectors.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
-    const ifsConn = r.connectors.find((c) => /automation/i.test(c.name)) || r.connectors.find((c) => /ifs/i.test(c.name)); if (ifsConn) $("fsConnector").value = ifsConn.id;
+    const usedByFlow = st.component && st.component.connector && r.connectors.find((c) => c.id === st.component.connector.id); // the existing flow keeps its connector
+    const ifsConn = usedByFlow || r.connectors.find((c) => /automation/i.test(c.name)) || r.connectors.find((c) => /ifs/i.test(c.name)); if (ifsConn) $("fsConnector").value = ifsConn.id;
     $("fsEnv").innerHTML = r.environments.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}${e.isProduction ? " (production)" : ""}</option>`).join("");
     $("fsEnv").value = r.envId; onEnv(); $("fsOrgName").textContent = S.orgName;
     finish(1, `${S.orgName}: ` + (missing ? `${items.length - missing} of ${items.length} exist` : "everything exists"));

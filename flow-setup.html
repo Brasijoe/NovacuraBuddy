@@ -57,10 +57,10 @@
           <ol class="fs-how">
             <li>Open Flow: <a id="fsFlowLink" href="https://build.novacura.com/" target="_blank" rel="noopener">build.novacura.com</a>.</li>
             <li>Go to <em>Automations</em> &gt; <em>Access Keys</em> and create a key for package <strong id="fsKeyPkg">NovacuraBuddy</strong> and environment <strong id="fsKeyEnv"></strong>.</li>
-            <li>Copy the key. You paste it in the next step.</li>
+            <li>Copy the key. You paste it in the next step. If you already have a key for this package and environment (from an earlier setup, for example), you can use that one: a new key is not needed.</li>
           </ol>
           <p class="fs-note">The address of the open Flow tab is not enough to open the Access Keys page directly, so the link opens Flow itself.</p>
-          <div class="fs-actions"><button id="fsKeyMade" class="btn-primary">I have created and copied the key</button></div>
+          <div class="fs-actions"><button id="fsKeyMade" class="btn-primary">I have a key (new or existing)</button></div>
         </div>
       </li>
       <li class="fs-step" data-step="5">
@@ -69,7 +69,7 @@
           <p class="fs-ctx"></p>
           <p>Buddy saves the key encrypted with your master password, switches this IFS instance to <em>Via Flow endpoint</em> and makes one test call through the endpoint.</p>
           <label class="fs-field">Endpoint address<input id="fsUrl" /></label>
-          <label class="fs-field">Access key<input id="fsKey" type="password" autocomplete="off" /></label>
+          <label class="fs-field">Access key (an existing key for this package and environment is fine)<input id="fsKey" type="password" autocomplete="off" /></label>
           <label class="fs-field" id="fsPwRow" hidden>Master password (needed to save the key)<input id="fsPw" type="password" autocomplete="off" /></label>
           <div class="fs-actions"><button id="fsSave" class="btn-primary">Save and test</button><span id="fsSaveMsg" class="fs-msg"></span></div>
           <div id="fsSaveErr" class="fs-error" hidden></div>
