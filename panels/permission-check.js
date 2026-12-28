@@ -124,17 +124,24 @@ function pcInitPicker() {
       if (!pcUsers.has(baseUrl)) {
         const response = await send({ type: "PC_TARGETS", baseUrl });
         if (!response.ok) {
-          if (response.code === "NOT_VIA_FLOW" || response.code === "NEEDS_MODULE_UPDATE") { // say it in the list itself, not only in the hint
-            const o = new Option(response.code === "NEEDS_MODULE_UPDATE" ? "The Flow module for this instance needs an update" : "Not available through Flow yet", "");
-            o.disabled = true;
-            list.append(o);
-          }
+          // Say it in the list itself (always visible), never an empty list without a reason.
+          const why = response.code === "NEEDS_MODULE_UPDATE" ? "The Flow module for this instance needs an update"
+            : response.code === "NOT_VIA_FLOW" ? "Not available through Flow yet"
+            : `Could not load the users: ${String(response.error || "unknown error").slice(0, 160)}`;
+          const o = new Option(why, "");
+          o.disabled = true;
+          list.append(o);
           return pcHint(explainLocked(response));
         }
         pcUsers.set(baseUrl, response.users);
       }
       if (pcPicker.baseUrl() !== baseUrl) return; // another instance was picked meanwhile
       for (const u of pcUsers.get(baseUrl)) list.append(new Option(u.name === u.id ? u.id : `${u.id} — ${u.name}`, u.id));
+      if (!pcUsers.get(baseUrl).length) {
+        const o = new Option("IFS returned no active users (the IFS user behind the connection may not be allowed to read users)", "");
+        o.disabled = true;
+        list.append(o);
+      }
     }
   });
 }
