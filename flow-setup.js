@@ -10,6 +10,7 @@
   /** Plain words for the typical failures; the raw text always stays under Details. */
   function explain(raw, fromFlow) {
     const m = String(raw || "");
+    if (/Url is not a absolute url/i.test(m)) return ["The IFS connector has no usable address when the automation runs.", "This usually means the chosen connector needs a signed-in user. Use the automation connector instead (go back to step 2, choose it and run step 3 again)."];
     if (/No Novacura Flow session|open or interact/i.test(m)) return ["Buddy has no Flow session yet.", "Open a Flow page in this browser (a flow in the Designer, for example), click once on it, then try again."];
     if (/Flow organi[sz]ation|Open a Flow Designer or Flow page once/i.test(m)) return ["Buddy does not know your Flow organisation yet.", "Open any flow in the Designer once, then try again."];
     if (fromFlow && /\b(401|403)\b|unauthori[sz]ed|forbidden/i.test(m)) return ["Flow refused the request.", "Your Flow session may have expired, or your Flow account may not be allowed to do this. Reload the Flow page, sign in again, then try again."];
@@ -104,7 +105,7 @@
     }
     const missing = items.filter((x) => x.includes("fs-warn")).length;
     $("fsConnector").innerHTML = r.connectors.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
-    const ifsConn = r.connectors.find((c) => /ifs/i.test(c.name)); if (ifsConn) $("fsConnector").value = ifsConn.id;
+    const ifsConn = r.connectors.find((c) => /automation/i.test(c.name)) || r.connectors.find((c) => /ifs/i.test(c.name)); if (ifsConn) $("fsConnector").value = ifsConn.id;
     $("fsEnv").innerHTML = r.environments.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}${e.isProduction ? " (production)" : ""}</option>`).join("");
     $("fsEnv").value = r.envId; onEnv(); $("fsOrgName").textContent = S.orgName;
     finish(1, `${S.orgName}: ` + (missing ? `${items.length - missing} of ${items.length} exist` : "everything exists"));

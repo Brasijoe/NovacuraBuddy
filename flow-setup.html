@@ -29,6 +29,7 @@
         <div class="fs-body">
           <p>Pick the Flow connector that can reach this IFS system, and the environment (for example Test) the endpoint should run in.</p>
           <label class="fs-field">IFS connector<select id="fsConnector"></select></label>
+          <p class="fs-note">Automations run without a signed-in user. Choose the IFS connector your other automations use, normally one without user sign-in (often named ... Automations). A connector that needs a signed-in user fails when the automation runs.</p>
           <label class="fs-field">Environment<select id="fsEnv"></select></label>
           <label class="fs-check"><input type="checkbox" id="fsOrgOk" /> <span>Yes, set this up in the organisation <strong id="fsOrgName"></strong></span></label>
           <label id="fsProdRow" class="fs-check" hidden><input type="checkbox" id="fsProd" /> I know this is a production environment and want to deploy there</label>
