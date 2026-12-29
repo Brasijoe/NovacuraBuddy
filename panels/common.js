@@ -151,9 +151,62 @@ function runAction(btn, busyLabel, action) {
     });
 }
 
+/** An inline "Credentials are locked" form with an Unlock button, for any place that cannot continue while the master key is locked
+ *  (the side panel's own unlock row can be out of sight when the header is retracted). After a successful unlock the usual
+ *  "ifs-unlocked" event is fired, so panels that failed while locked reload themselves. */
+function renderUnlockForm(container) {
+  container.innerHTML = "";
+  const note = document.createElement("div");
+  note.textContent = "Credentials are locked. Enter the master password to unlock them.";
+  const input = document.createElement("input");
+  input.type = "password";
+  input.placeholder = "Master password";
+  const button = document.createElement("button");
+  button.textContent = "Unlock";
+  const msg = document.createElement("span");
+  const go = async () => {
+    if (!input.value) { msg.textContent = " Enter the master password first."; return; }
+    button.disabled = true; msg.textContent = " Unlocking…";
+    const response = await send({ type: "UNLOCK", masterPassword: input.value });
+    input.value = ""; button.disabled = false;
+    if (!response || !response.ok) { msg.textContent = ` ${(response && response.error) || "Could not unlock."}`; return; }
+    msg.textContent = "";
+    if (typeof refreshLockStatus === "function") refreshLockStatus();
+    document.dispatchEvent(new Event("ifs-unlocked"));
+  };
+  button.addEventListener("click", go);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+  container.append(note, input, button, msg);
+}
+
 /** The text for a failed background response; a locked credential store gets the unlock hint. */
 function explainLocked(response) {
   return response.needsMasterPassword
     ? "Saved credentials are locked — unlock them in the NovacuraBuddy side panel, then try again."
     : response.error;
+}
+
+
+/** A page of the extension cannot route fetch to the Flow endpoint itself. For an instance set to Via Flow this wraps the page's fetch so that
+ *  calls to that IFS origin go through the background (IFS_FETCH), which sends them through Flow. Other URLs are left alone. */
+const bridgedIfsOrigins = new Set();
+function bridgeFlowFetch(origin) {
+  if (bridgedIfsOrigins.has(origin)) return;
+  bridgedIfsOrigins.add(origin);
+  if (!window.__nbNativeFetch) {
+    window.__nbNativeFetch = window.fetch.bind(window);
+    window.fetch = async (input, init = {}) => {
+      const url = typeof input === "string" ? input : input.url;
+      let o = null;
+      try { o = new URL(url).origin; } catch { /* relative URL */ }
+      if (!o || !bridgedIfsOrigins.has(o)) return window.__nbNativeFetch(input, init);
+      const raw = init.headers || {};
+      const headers = {};
+      for (const [k, v] of (typeof raw.entries === "function" ? raw.entries() : Object.entries(raw))) headers[k] = String(v);
+      const r = await send({ type: "IFS_FETCH", url, init: { method: init.method || "GET", headers, body: typeof init.body === "string" ? init.body : undefined } });
+      if (!r || !r.ok) throw Object.assign(new Error((r && r.error) || "No answer from the extension."), { code: r && r.code });
+      const noBody = r.status === 204 || r.status === 205 || r.status === 304;
+      return new Response(noBody ? null : r.text, { status: r.status });
+    };
+  }
 }

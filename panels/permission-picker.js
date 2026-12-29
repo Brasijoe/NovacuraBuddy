@@ -1,15 +1,17 @@
 /** Instance select + permission-set checklist, shared by the Quick Report and Custom LU deploy
  *  forms. Instances come from Settings; ticks are pre-set from the per-instance memory and those sets are listed first. */
-function renderPermissionPicker(container, { send, onError, emptySetsText, onChange, presetBaseUrl }) {
+function renderPermissionPicker(container, { send, onError, emptySetsText, onChange, onInstance, presetBaseUrl }) {
   const select = document.createElement("select");
   const sets = document.createElement("div");
   sets.className = "checklist";
   sets.dataset.searchAlways = "1"; // shared panels/combobox.js adds the search field above the list
   container.append(select, sets);
 
+  let allInstances = [];
   (async () => {
     const response = await send({ type: "LIST_INSTANCES" });
     if (!response.ok) return onError(response.error);
+    allInstances = response.instances;
     const instances = response.instances.slice().sort((a, b) => a.name.localeCompare(b.name));
     if (!instances.length) {
       sets.textContent = "No IFS instances yet — add one in Settings.";
@@ -28,6 +30,7 @@ function renderPermissionPicker(container, { send, onError, emptySetsText, onCha
   select.onchange = async () => {
     const token = ++selectToken;
     onChange(false);
+    if (onInstance) onInstance(select.value); // the caller may load things that do not depend on the permission sets (the user list)
     sets.textContent = "";
     if (!select.value) return;
     sets.textContent = "Loading permission sets…";
@@ -57,6 +60,7 @@ function renderPermissionPicker(container, { send, onError, emptySetsText, onCha
 
   return {
     baseUrl: () => select.value,
+    modeOf: (baseUrl) => { const i = allInstances.find((x) => x.baseUrl === baseUrl); return (i && i.mode) || "direct"; },
     selectedIds: () => [...sets.querySelectorAll("input:checked")].map((b) => b.value),
     instanceLabel: (baseUrl) => {
       const option = [...select.options].find((o) => o.value === baseUrl);

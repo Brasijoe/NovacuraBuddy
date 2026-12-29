@@ -511,6 +511,7 @@ async function cmIfsContext(baseUrl, cache) {
   if (cache.ifs) return cache.ifs;
   const t = await actionOrShowError({ type: "CM_IFS_TOKEN", baseUrl, masterPassword: masterPasswordOf() });
   if (!t) throw new Error("Could not get an IFS token (unlock the saved credentials first).");
+  if (t.viaFlow) bridgeFlowFetch(t.origin); // this instance is Via Flow: the page's IFS calls go through the Flow endpoint
   cache.ifs = { baseUrl, token: t.token };
   return cache.ifs;
 }

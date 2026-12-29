@@ -13,7 +13,7 @@ async function refreshInstances() {
 
     const name = document.createElement("span");
     name.className = "instance-name";
-    name.textContent = `${instance.name} (${instance.baseUrl})`;
+    name.textContent = `${instance.name} (${instance.baseUrl})${instance.mode === "flow" ? " - via Flow" : ""}`;
     li.appendChild(name);
 
     const testBtn = document.createElement("button");
