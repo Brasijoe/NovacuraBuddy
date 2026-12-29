@@ -40,6 +40,7 @@
     list.appendChild(h);
     for (const btn of g.querySelectorAll(".tab-item")) {
       const tab = btn.id.replace(/^tab-/, "");
+      if (btn.closest(".tab-menu-row[hidden]")) continue; // not released: never offered
       const label = document.createElement("label");
       label.className = "tab-vis-item";
       const cb = document.createElement("input");

@@ -5,6 +5,8 @@ let splitTab = null; // second tab shown below the first (split view)
    other site they are disabled in the sidebar, and an open one shows a note instead of its content. */
 const HUB_ONLY_TABS = { "flow-analysis": "Flow Analysis follows the Hub page", "step-pin": "Pin Step reads the step window of the Flow Designer" };
 let onHubSite = true; // set from this panel's tab once it is known (see the end of this file)
+// Tabs kept in the code but hidden from the menu and the Settings list in releases.
+const TABS_NOT_RELEASED = ["classic-migration"];
 const TABS = ["tracker", "recorder", "quick-reports", "custom-lus", "flow-deps", "flow-docs", "api-modules", "flows", "classic-migration", "step-recorder", "module-compare", "commit-chain", "flow-analysis", "permission-check", "entity-check", "event-triggers", "step-pin", "permission-sets", "basic-data"];
 
 function showTab(name) {
@@ -104,7 +106,7 @@ for (const tab of TABS) document.getElementById(`tab-${tab}`).addEventListener("
 }
 
 let initialTab = "tracker";
-try { initialTab = TABS.includes(localStorage.getItem(TAB_KEY)) && localStorage.getItem(TAB_KEY) !== "basic-data" ? localStorage.getItem(TAB_KEY) : "tracker"; } catch { /* default */ }
+try { initialTab = TABS.includes(localStorage.getItem(TAB_KEY)) && localStorage.getItem(TAB_KEY) !== "basic-data" && !TABS_NOT_RELEASED.includes(localStorage.getItem(TAB_KEY)) ? localStorage.getItem(TAB_KEY) : "tracker"; } catch { /* default */ }
 showTab(initialTab);
 
 // Another part of Buddy asks for a tab (the Pin Step button in the Designer's step window opens the Pin step tab).
@@ -172,12 +174,13 @@ setInterval(() => { refreshProjections(); refreshLockStatus(); refreshUnmatchedH
 // Tab selection (Settings): unticked tabs are hidden in the sidebar; stored between sessions.
 (() => {
   const KEY = "hiddenTabs";
+  const NOT_RELEASED = TABS_NOT_RELEASED; // never offered, even in the Settings list
   let hidden = new Set();
   function apply() {
     for (const tab of TABS) {
       if (tab === "basic-data") continue;
       const btn = document.getElementById(`tab-${tab}`);
-      (btn.closest(".tab-menu-row") || btn).hidden = hidden.has(tab);
+      (btn.closest(".tab-menu-row") || btn).hidden = hidden.has(tab) || NOT_RELEASED.includes(tab);
     }
     for (const g of document.querySelectorAll(".tab-group:not(.tab-group-solo)")) {
       g.hidden = ![...g.querySelectorAll(".tab-menu-row")].some((r) => !r.hidden);
@@ -236,7 +239,7 @@ function applySplit() {
   document.getElementById("splitClose").addEventListener("click", () => { setSplit(null); showTab(TABS.find((t) => !document.getElementById(`panel-${t}`).hidden)); });
   let saved = null;
   try { saved = localStorage.getItem(SPLIT_KEY); } catch { /* ignore */ }
-  if (saved && TABS.includes(saved)) { splitTab = saved; const main = TABS.find((t) => !document.getElementById(`panel-${t}`).hidden); if (main) showTab(main); }
+  if (saved && TABS.includes(saved) && !TABS_NOT_RELEASED.includes(saved)) { splitTab = saved; const main = TABS.find((t) => !document.getElementById(`panel-${t}`).hidden); if (main) showTab(main); }
 }
 
 // Drag the divider (the split bar) to resize the two panes; the ratio is remembered.
