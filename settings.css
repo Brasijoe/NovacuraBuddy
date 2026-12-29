@@ -1,0 +1,23 @@
+/* Settings page: its own browser tab. Menu on the left, one section at a time on the right. */
+body.settings-page { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; margin: 0; background: var(--surface); }
+.set-side { background: var(--surface-raised); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); position: sticky; top: 0; height: 100vh; box-sizing: border-box; }
+.set-brand { font-weight: 700; font-size: 16px; display: flex; flex-direction: column; }
+.set-brand span { font-weight: 400; color: var(--ink-muted); font-size: 13px; }
+#setNav { display: flex; flex-direction: column; gap: 4px; }
+.set-nav-btn { text-align: left; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 8px 12px; border-radius: var(--radius-md); cursor: pointer; }
+.set-nav-btn:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.set-nav-btn.active { background: var(--accent); color: var(--on-accent); }
+.set-lock { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-2); }
+.set-lock .search-row { flex-wrap: wrap; }
+.set-main { padding: 32px 40px; max-width: 820px; box-sizing: border-box; }
+.set-main h1 { margin: 0 0 4px; font-size: 22px; }
+.set-sub { margin: 0 0 var(--space-3); color: var(--ink-muted); }
+.set-page { display: flex; flex-direction: column; gap: var(--space-3); }
+.set-page[hidden] { display: none; }
+.set-card { border: 1px solid var(--surface-raised); border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+.set-card .section-head:has(> h2) { margin-bottom: 0; }
+.set-page hr.section-divider { display: none; }
+.banner { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 10; max-width: 600px; }
+@media (max-width: 700px) { body.settings-page { grid-template-columns: 1fr; } .set-side { position: static; height: auto; } }
+#fpFlowFields { display: flex; flex-direction: column; gap: var(--space-2); }
+#currentInstanceLabel { display: none; }

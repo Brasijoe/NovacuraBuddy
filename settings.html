@@ -1,0 +1,144 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Novacura Buddy - Settings</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+    <link rel="stylesheet" href="settings.css" />
+  </head>
+  <body class="settings-page">
+    <div id="error" class="banner banner-error" hidden title="Click to dismiss"></div>
+    <div id="notice" class="banner banner-success" hidden></div>
+    <aside class="set-side">
+      <div class="set-brand">Novacura Buddy<span>Settings</span></div>
+      <nav id="setNav" aria-label="Settings sections">
+        <button type="button" class="set-nav-btn" data-set="general">General</button>
+        <button type="button" class="set-nav-btn" data-set="ifs">IFS instances</button>
+        <button type="button" class="set-nav-btn" data-set="flow">Flow connection</button>
+        <button type="button" class="set-nav-btn" data-set="github">GitHub</button>
+        <button type="button" class="set-nav-btn" data-set="backup">Backup</button>
+      </nav>
+      <div class="set-lock">
+        <span id="lockStatus" class="status" hidden></span>
+        <div class="search-row" id="unlockRow" hidden>
+          <input id="unlockPassword" type="password" placeholder="Master password" />
+          <button id="unlockBtn">Unlock</button>
+          <button id="forgotPasswordBtn" type="button">Forgot?</button>
+        </div>
+        <div id="resetPasswordBox" class="banner banner-warning" hidden>
+          <span><strong>Reset the master password?</strong> It can't be recovered. A reset clears the password check, the saved IFS client secrets and the GitHub token. Instances and other settings stay.</span>
+          <button id="resetPasswordConfirm" type="button" class="btn-primary">Reset and clear saved secrets</button>
+          <button id="resetPasswordCancel" type="button">Cancel</button>
+        </div>
+      </div>
+      <div class="current-instance" id="currentInstanceLabel" hidden><span id="currentInstanceName"></span></div>
+    </aside>
+    <main class="set-main">
+    <div class="set-page" data-set-page="general" hidden>
+      <h1>General</h1>
+      <p class="set-sub">Display and sidebar options.</p>
+      <section class="set-card">
+      <div class="section-head"><h2>Flow Designer</h2><span class="info-tip" data-tip="Shows the connector name above every step that uses one in the Flow Designer (Database, REST, PowerShell ...). Same switch as in the header at the top."></span></div>
+      <label class="tab-vis-item"><input type="checkbox" id="clToggle2" /> Connector labels</label>
+      </section>
+      <section class="set-card">
+      <div class="section-head"><h2>Tabs in the sidebar</h2><span class="info-tip" data-tip="Choose which tabs appear in the sidebar on the right. Unticked tabs are hidden until you tick them again. Settings is always shown. Your choice is saved in this browser."></span></div>
+      <div id="tabVisList" class="tab-vis-list"></div>
+      </section>
+    </div>
+    <div class="set-page" data-set-page="ifs" hidden>
+      <h1>IFS instances</h1>
+      <p class="set-sub">The IFS environments Buddy works with. Secrets are encrypted with your master password.</p>
+      <section class="set-card">
+      <div class="section-head"><h2>IFS instances</h2><span class="info-tip" data-tip="The IFS environments Novacura Buddy works with. Click one to select it for the Projection Tracker tab; Test asks IFS for a fresh token. Client secrets are encrypted with your master password and stay in this browser."></span></div>
+      <ul id="instanceList" class="instance-list"></ul>
+      </section>
+      <section class="set-card">
+      <div class="section-head"><h2 id="instanceFormTitle">Add instance</h2><span class="info-tip" data-tip="Fill in the fields to add an IFS environment. Click Edit on an instance above to change its name, URL, token endpoint or client ID; leave the client secret empty to keep the saved one. The master password is needed to check the connection."></span></div>
+      <form id="instanceForm" class="instance-form">
+        <input id="instanceName" placeholder="Name" required />
+        <input id="instanceBaseUrl" placeholder="https://ifs.example.com" required />
+        <input id="instanceTokenEndpoint" placeholder="Token endpoint" required />
+        <input id="instanceClientId" placeholder="Client ID" required />
+        <input id="instanceClientSecret" placeholder="Client secret" type="password" required />
+        <div class="search-row"><input id="masterPassword" placeholder="Master password" type="password" required /><span class="info-tip" data-tip="Encrypts the saved IFS and GitHub secrets in this browser. You enter it once per browser session (Unlock at the top) to use them; it is never stored."></span></div>
+        <div class="search-row"><button type="submit" class="btn-primary">Add instance</button><button type="button" id="instanceCancelEdit" class="btn-ghost" hidden>Cancel</button></div>
+      </form>
+      </section>
+    </div>
+    <div class="set-page" data-set-page="flow" hidden>
+      <h1>Flow connection</h1>
+      <p class="set-sub">For customers that give no direct IFS access: Buddy then talks to an endpoint in Novacura Flow instead of to IFS.</p>
+      <section class="set-card">
+        <div class="section-head"><h2>Connection type per IFS instance</h2><span class="info-tip" data-tip="For customers that do not give direct IFS access. The IFS calls then go through the IFS connector of Novacura Flow: Buddy only talks to an endpoint (an automation in Flow), never to IFS itself. Choose per IFS instance: Direct (as before) or Via Flow endpoint. Functions that are not available via Flow yet say so and are not run directly. The access key is created by you in Flow and kept encrypted with your master password."></span></div>
+        <div class="instance-form" id="fpBox">
+          <select id="fpInstance" aria-label="IFS instance"></select>
+          <label class="tab-vis-item"><input type="radio" name="fpMode" id="fpModeDirect" value="direct" /> Direct (own IFS credentials)</label>
+          <label class="tab-vis-item"><input type="radio" name="fpMode" id="fpModeFlow" value="flow" /> Via Flow endpoint</label>
+          <p id="fpStatus" class="list-count"></p>
+          <div id="fpFlowFields" hidden>
+            <input id="fpUrl" placeholder="Endpoint address (filled in by the setup guide)" />
+            <input id="fpKey" type="password" placeholder="Access key (empty = keep saved)" autocomplete="off" />
+            <div class="search-row"><button id="fpSave" class="btn-primary">Save connection</button><button id="fpTest" class="btn-ghost">Test endpoint</button></div>
+          </div>
+          <details>
+            <summary>Add an instance that has no direct IFS access</summary>
+            <div class="instance-form">
+              <p class="list-count">Only the endpoint is needed: Buddy reads which IFS it reaches from the endpoint's answer, so you do not type the IFS address.</p>
+              <input id="fpNewName" placeholder="Name of the instance" />
+              <input id="fpNewUrl" placeholder="Endpoint address (https://run.novacura.com/...)" />
+              <input id="fpNewKey" type="password" placeholder="Access key" autocomplete="off" />
+              <div class="search-row"><button id="fpAdd" class="btn-ghost">Add (Flow only)</button><span id="fpAddMsg" class="list-count"></span></div>
+              <div id="fpAddChoice" class="fs-choice" hidden>
+                <p id="fpAddChoiceText" class="list-count"></p>
+                <div class="search-row"><button id="fpAttachFlow" class="btn-primary">Add it and use Via Flow</button><button id="fpAttachDirect" class="btn-ghost">Add it, keep Direct</button><button id="fpAttachCancel" class="btn-ghost">Cancel</button></div>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+      <section class="set-card">
+        <div class="section-head"><h2>Setup guide for the Flow side</h2><span class="info-tip" data-tip="Opens a guide in its own window. It checks your Flow organisation and creates only what is missing: package, module NbIfsProxy, the flow Buddy IFS Proxy Read, an automation, its deployment and the webhook. Existing parts are never overwritten. You create the access key yourself in Flow. Needs an open Flow tab."></span></div>
+        <p class="list-count">A step-by-step guide shows what Buddy does, what you do in Flow, and the result of every step.</p>
+        <div class="search-row"><button id="fpOpenGuide" class="btn-primary">Open the setup guide</button></div>
+        <p id="fpGuideHint" class="list-count"></p>
+      </section>
+    </div>
+    <div class="set-page" data-set-page="github" hidden>
+      <h1>GitHub</h1>
+      <p class="set-sub">Where Quick Reports and Custom LUs are saved.</p>
+      <section class="set-card">
+      <div class="section-head"><h2>GitHub (Quick Reports)</h2><span class="info-tip" data-tip="Quick Reports and Custom LUs are saved as files in this repo, each user in their own folder. The token needs read and write access to the repo's contents and is encrypted with your master password."></span></div>
+      <p id="githubStatus" class="list-count"></p>
+      <form id="githubForm" class="instance-form">
+        <input id="githubRepo" placeholder="owner/repo" required />
+        <input id="githubToken" type="password" placeholder="GitHub personal access token (repo access)" required />
+        <input id="githubMasterPassword" type="password" placeholder="Master password (if locked)" />
+        <button type="submit" class="btn-primary">Save GitHub settings</button>
+      </form>
+      <button id="githubMoveBtn" class="btn-ghost" hidden title="One-time: move reports saved before per-user folders into your own folder">Move unowned reports into my folder</button>
+      </section>
+    </div>
+    <div class="set-page" data-set-page="backup" hidden>
+      <h1>Backup &amp; restore</h1>
+      <p class="set-sub">Move your settings to another browser or PC.</p>
+      <section class="set-card">
+      <div class="section-head"><h2>Backup &amp; restore</h2><span class="info-tip" data-tip="Saves your Settings (IFS instances, GitHub settings, master password check) and small settings to a file, and loads them back. Secrets stay encrypted with your master password in the file, so you need the same password after restoring. Make a backup before removing the extension or moving it to another folder or PC. Restoring replaces the matching settings on this browser."></span></div>
+      <div class="search-row">
+        <button id="backupExportBtn" class="btn-ghost">Export settings</button>
+        <button id="backupImportBtn" class="btn-ghost">Restore from file…</button>
+        <input id="backupImportFile" type="file" accept=".json,application/json" hidden />
+      </div>
+      </section>
+    </div>
+    </main>
+    <script src="lib/settings-backup.js"></script>
+    <script src="panels/common.js"></script>
+    <script src="panels/info-tip.js"></script>
+    <script src="panels/combobox.js"></script>
+    <script src="panels/settings-stubs.js"></script>
+    <script src="panels/basic-data.js"></script>
+    <script src="panels/flow-proxy.js"></script>
+    <script src="panels/settings.js"></script>
+  </body>
+</html>

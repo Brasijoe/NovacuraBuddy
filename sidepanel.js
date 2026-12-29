@@ -10,6 +10,7 @@ const TABS_NOT_RELEASED = ["classic-migration"];
 const TABS = ["tracker", "recorder", "quick-reports", "custom-lus", "flow-deps", "flow-docs", "api-modules", "flows", "classic-migration", "step-recorder", "module-compare", "commit-chain", "flow-analysis", "permission-check", "entity-check", "event-triggers", "step-pin", "permission-sets", "basic-data"];
 
 function showTab(name) {
+  if (name === "basic-data") { openSettingsPage("general"); return; } // Settings is its own page in a browser tab, the side panel stays as it is
   for (const tab of TABS) {
     document.getElementById(`tab-${tab}`).classList.toggle("is-active", tab === name);
     document.getElementById(`panel-${tab}`).hidden = tab !== name;
@@ -77,6 +78,9 @@ document.addEventListener("ifs-unlocked", () => {
   if (name === "flow-deps") fdOnShow();
   if (name === "quick-reports" && !qrLoadedOnce) refreshQuickReports();
   if (name === "custom-lus" && !clLoadedOnce) refreshCustomLus();
+  if (["module-compare", "classic-migration", "event-triggers", "commit-chain"].includes(name)) runOnShow(name);
+  refreshInstances();
+  refreshProjections();
 });
 
 for (const tab of TABS) document.getElementById(`tab-${tab}`).addEventListener("click", () => showTab(tab));
@@ -102,7 +106,7 @@ for (const tab of TABS) document.getElementById(`tab-${tab}`).addEventListener("
 }
 
 let initialTab = "tracker";
-try { initialTab = TABS.includes(localStorage.getItem(TAB_KEY)) && !TABS_NOT_RELEASED.includes(localStorage.getItem(TAB_KEY)) ? localStorage.getItem(TAB_KEY) : "tracker"; } catch { /* default */ }
+try { initialTab = TABS.includes(localStorage.getItem(TAB_KEY)) && localStorage.getItem(TAB_KEY) !== "basic-data" && !TABS_NOT_RELEASED.includes(localStorage.getItem(TAB_KEY)) ? localStorage.getItem(TAB_KEY) : "tracker"; } catch { /* default */ }
 showTab(initialTab);
 
 // Another part of Buddy asks for a tab (the Pin Step button in the Designer's step window opens the Pin step tab).
@@ -115,7 +119,6 @@ chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" &
 initTrackingToggle();
 refreshLockStatus();
 refreshInstances();
-refreshGithubStatus();
 refreshProjections();
 let lastUnmatchedHostsKey = null;
 async function refreshUnmatchedHosts() {
@@ -135,8 +138,7 @@ async function refreshUnmatchedHosts() {
     save.textContent = "Save now";
     save.className = "btn-primary";
     save.onclick = () => {
-      showTab("basic-data");
-      prefillInstanceForm({ baseUrl: `https://${host}`, name: host });
+      openSettingsPage("ifs", { baseUrl: `https://${host}`, name: host });
     };
     const dismiss = document.createElement("button");
     dismiss.textContent = "Dismiss";
@@ -160,7 +162,7 @@ setInterval(() => { refreshProjections(); refreshLockStatus(); refreshUnmatchedH
 
 // Connector labels in the Flow Designer on/off (content/designer.js reads the same setting).
 {
-  const toggles = [document.getElementById("clToggle"), document.getElementById("clToggle2")].filter(Boolean); // header and Settings
+  const toggles = [document.getElementById("clToggle")].filter(Boolean);
   const setAll = (on) => toggles.forEach((t) => { t.checked = on; });
   chrome.storage.local.get("clLabelsOn").then(({ clLabelsOn }) => setAll(!!clLabelsOn));
   for (const t of toggles) t.addEventListener("change", () => { setAll(t.checked); chrome.storage.local.set({ clLabelsOn: t.checked }); });
@@ -173,9 +175,7 @@ setInterval(() => { refreshProjections(); refreshLockStatus(); refreshUnmatchedH
 (() => {
   const KEY = "hiddenTabs";
   const NOT_RELEASED = TABS_NOT_RELEASED; // never offered, even in the Settings list
-  const list = document.getElementById("tabVisList");
   let hidden = new Set();
-  const nameOf = (tab) => [...document.getElementById(`tab-${tab}`).childNodes].find((n) => n.nodeType === 3)?.textContent.trim() || tab;
   function apply() {
     for (const tab of TABS) {
       if (tab === "basic-data") continue;
@@ -184,30 +184,6 @@ setInterval(() => { refreshProjections(); refreshLockStatus(); refreshUnmatchedH
     }
     for (const g of document.querySelectorAll(".tab-group:not(.tab-group-solo)")) {
       g.hidden = ![...g.querySelectorAll(".tab-menu-row")].some((r) => !r.hidden);
-    }
-    for (const cb of list.querySelectorAll("input")) cb.checked = !hidden.has(cb.dataset.tab);
-  }
-  for (const g of document.querySelectorAll(".tab-group:not(.tab-group-solo)")) {
-    const t = g.querySelector(".tab-group-title");
-    const h = document.createElement("div");
-    h.className = "tab-vis-group";
-    h.textContent = t ? t.textContent : "";
-    list.appendChild(h);
-    for (const btn of g.querySelectorAll(".tab-item")) {
-      const tab = btn.id.replace(/^tab-/, "");
-      if (NOT_RELEASED.includes(tab)) continue;
-      const label = document.createElement("label");
-      label.className = "tab-vis-item";
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.dataset.tab = tab;
-      cb.addEventListener("change", () => {
-        if (cb.checked) hidden.delete(tab); else hidden.add(tab);
-        chrome.storage.local.set({ [KEY]: [...hidden] });
-        apply();
-      });
-      label.append(cb, document.createTextNode(nameOf(tab)));
-      list.appendChild(label);
     }
   }
   chrome.storage.local.get(KEY).then((r) => { hidden = new Set(r[KEY] || []); apply(); }).catch(() => {});

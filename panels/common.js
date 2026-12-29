@@ -42,6 +42,8 @@ document.getElementById("error").addEventListener("click", () => clearError(true
 
 async function sendOrShowError(message, sticky) {
   const response = await send(message);
+  offerModuleUpdateGuide(response, message && message.baseUrl);
+  offerUnlock(response);
   if (response && response.needsMasterPassword) refreshLockStatus();
   if (!response.ok) {
     showError(response.error || "Something went wrong.", sticky);
@@ -181,11 +183,64 @@ function renderUnlockForm(container) {
 
 /** The text for a failed background response; a locked credential store gets the unlock hint. */
 function explainLocked(response) {
+  offerModuleUpdateGuide(response);
+  offerUnlock(response);
   return response.needsMasterPassword
     ? "Saved credentials are locked — unlock them in the NovacuraBuddy side panel, then try again."
     : response.error;
 }
 
+
+/** A response with code NEEDS_MODULE_UPDATE (the Flow module behind a Via-Flow instance is older than this Buddy needs):
+ *  next to the message, a button opens the setup guide for that instance. Shared by every tab that shows such a hint. */
+function offerModuleUpdateGuide(response, baseUrl) {
+  if (!response || response.code !== "NEEDS_MODULE_UPDATE") return;
+  let bar = document.getElementById("moduleUpdateBar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "moduleUpdateBar";
+    bar.className = "banner banner-warning";
+    const anchor = document.getElementById("error") || document.body.firstChild;
+    anchor.parentNode.insertBefore(bar, anchor.nextSibling);
+  }
+  const target = baseUrl || (typeof currentBaseUrl !== "undefined" ? currentBaseUrl : null);
+  bar.innerHTML = "";
+  const text = document.createElement("span");
+  text.textContent = response.error || "The Flow module for this instance needs an update.";
+  const btn = document.createElement("button");
+  btn.className = "btn-primary";
+  btn.textContent = "Open the setup guide";
+  btn.addEventListener("click", () => {
+    const url = chrome.runtime.getURL("flow-setup.html") + (target ? `?baseUrl=${encodeURIComponent(target)}` : "");
+    chrome.windows.create({ url, type: "popup", width: 640, height: 820 }).catch(() => window.open(url, "nbFlowSetup", "popup,width=640,height=820"));
+    bar.hidden = true;
+  });
+  const close = document.createElement("button");
+  close.className = "btn-ghost";
+  close.textContent = "Dismiss";
+  close.addEventListener("click", () => { bar.hidden = true; });
+  bar.append(text, btn, close);
+  bar.hidden = false;
+}
+
+/** A response with needsMasterPassword (the saved credentials are locked): a visible bar with the unlock form, in every tab
+ *  and for Direct and Via Flow alike (the side panel's own unlock row can be out of sight in the retracted header).
+ *  It goes away by itself once the credentials are unlocked ("ifs-unlocked"). */
+function offerUnlock(response) {
+  if (!response || !response.needsMasterPassword) return;
+  let bar = document.getElementById("unlockBar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "unlockBar";
+    bar.className = "banner banner-warning unlock-bar";
+    const anchor = document.getElementById("error") || document.body.firstChild;
+    anchor.parentNode.insertBefore(bar, anchor.nextSibling);
+    document.addEventListener("ifs-unlocked", () => { bar.hidden = true; });
+  }
+  if (!bar.hidden && bar.childElementCount) return; // already showing: keep what the user is typing
+  renderUnlockForm(bar);
+  bar.hidden = false;
+}
 
 /** A page of the extension cannot route fetch to the Flow endpoint itself. For an instance set to Via Flow this wraps the page's fetch so that
  *  calls to that IFS origin go through the background (IFS_FETCH), which sends them through Flow. Other URLs are left alone. */

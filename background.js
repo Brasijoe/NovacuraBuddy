@@ -821,7 +821,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return sendResponse({ ok: true });
         case "FP_SET_CONNECTION": {
           const key = message.apiKey ? await masterKey() : null;
-          await instanceStore.setConnection(message.baseUrl, { mode: message.mode, flowProxy: message.url ? { url: String(message.url).trim() } : undefined, apiKey: message.apiKey }, key);
+          await instanceStore.setConnection(message.baseUrl, { mode: message.mode, flowProxy: message.url ? { ...(message.flowProxyMeta || {}), url: String(message.url).trim() } : undefined, apiKey: message.apiKey }, key);
           resetFlowRouting();
           return sendResponse({ ok: true });
         }
@@ -837,10 +837,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           if (existing && !message.attachToExisting) { // nothing saved: the caller offers to add the Flow connection to that instance
             return sendResponse({ ok: true, needsChoice: true, existingName: existing.name, baseUrl: IfsInstances.normalizeBaseUrl(existing.baseUrl), ifsOrigin: origin });
           }
-          if (existing) await instanceStore.setConnection(existing.baseUrl, { mode: message.mode === "direct" ? "direct" : "flow", flowProxy: { url }, apiKey: message.apiKey }, key);
+          if (existing) await instanceStore.setConnection(existing.baseUrl, { mode: message.mode === "direct" ? "direct" : "flow", flowProxy: { ...(message.flowProxyMeta || {}), url }, apiKey: message.apiKey }, key);
           else {
             await instanceStore.saveFlowInstance(origin, message.name);
-            await instanceStore.setConnection(origin, { mode: "flow", flowProxy: { url }, apiKey: message.apiKey }, key);
+            await instanceStore.setConnection(origin, { mode: "flow", flowProxy: { ...(message.flowProxyMeta || {}), url }, apiKey: message.apiKey }, key);
           }
           resetFlowRouting();
           return sendResponse({ ok: true, baseUrl: IfsInstances.normalizeBaseUrl(origin), ifsOrigin: origin, attached: !!existing, name: existing ? existing.name : message.name });
@@ -862,17 +862,23 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const addressMismatch = !!(ifsOrigin && new URL(IfsInstances.normalizeBaseUrl(message.baseUrl)).origin !== ifsOrigin);
           return sendResponse({ ok: true, ms: Date.now() - started, ifsOrigin, addressMismatch, featureUpdate: row.FeatureUpdate || row.FEATURE_UPDATE || null, serviceUpdate: row.ServiceUpdate || row.SERVICE_UPDATE || null, raw: r.value ? undefined : Object.keys(r).slice(0, 5) });
         }
+        case "FP_ORGS": { // the Flow organisations of the signed-in user, and the one last seen in a Designer tab (only a preselection)
+          const { [LAST_FLOW_ORG_KEY]: lastOrgId } = await chrome.storage.local.get(LAST_FLOW_ORG_KEY);
+          const orgs = await FlowTransfer.listOrganisations({ flowFetch: boundFlowFetch() });
+          return sendResponse({ ok: true, orgs, lastOrgId: lastOrgId || null });
+        }
         case "FP_SETUP_STATE": { // read only: what exists in Flow, the connectors and environments to choose from
-          const { [LAST_FLOW_ORG_KEY]: orgId } = await chrome.storage.local.get(LAST_FLOW_ORG_KEY);
+          const orgId = message.orgId || (await chrome.storage.local.get(LAST_FLOW_ORG_KEY))[LAST_FLOW_ORG_KEY];
           if (!orgId) throw new Error("Open a Flow Designer or Flow page once, so Buddy knows your Flow organisation.");
           const flowFetch = boundFlowFetch();
-          const [connectors, environments] = await Promise.all([FlowTransfer.listConnectors({ flowFetch, orgId }), FlowEnvironments.listEnvironments({ flowFetch, orgId })]);
+          const [connectors, allEnvironments] = await Promise.all([FlowTransfer.listConnectors({ flowFetch, orgId }), FlowEnvironments.listEnvironments({ flowFetch, orgId })]);
+          const environments = allEnvironments.filter((e) => e.type !== "dev"); // development environments cannot be deployed to
           const envId = message.envId || (environments.find((e) => !e.isProduction && e.type === "test") || environments.find((e) => !e.isProduction) || {}).id;
           const state = await FlowProxySetup.inspect({ flowFetch, orgId, envId, packageName: message.packageName || undefined });
           return sendResponse({ ok: true, orgId, connectors: connectors.filter((c) => /rest/i.test(c.type || "")), environments, envId, state: { ...state, moduleState: state.module.state } });
         }
         case "FP_SETUP_RUN": { // creates only what is missing, then stores the endpoint address on the instance
-          const { [LAST_FLOW_ORG_KEY]: orgId } = await chrome.storage.local.get(LAST_FLOW_ORG_KEY);
+          const orgId = message.orgId || (await chrome.storage.local.get(LAST_FLOW_ORG_KEY))[LAST_FLOW_ORG_KEY];
           if (!orgId) throw new Error("Open a Flow Designer or Flow page once, so Buddy knows your Flow organisation.");
           const flowFetch = boundFlowFetch();
           const connector = (await FlowTransfer.listConnectors({ flowFetch, orgId })).find((c) => c.id === message.connectorId);
@@ -882,9 +888,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           if (!env) throw new Error("Choose the environment first.");
           if (env.isProduction && !message.confirmProduction) throw new Error("That is a production environment. Confirm it explicitly to deploy there.");
           const steps = [];
-          const result = await FlowProxySetup.run({ flowFetch, orgId, connector, envId: env.id, packageName: message.packageName || undefined, updateModule: !!message.updateModule, log: (m) => steps.push(m) });
-          if (result.webhookUrl) await instanceStore.setConnection(message.baseUrl, { mode: (await instanceStore.getInstance(message.baseUrl)).mode || "direct", flowProxy: { url: result.webhookUrl, orgId, packageId: result.packageId, connectorId: connector.id, envId: env.id } });
-          return sendResponse({ ok: true, steps, needsUpdate: !!result.needsUpdate, webhookUrl: result.webhookUrl || null });
+          const result = await FlowProxySetup.run({ flowFetch, orgId, connector, envId: env.id, packageName: message.packageName || undefined, updateModule: !!message.updateModule, log: (m) => steps.push(m), progress: (p) => { try { chrome.runtime.sendMessage({ type: "FP_PROGRESS", runId: message.runId, ...p }, () => void chrome.runtime.lastError); } catch { /* no wizard open */ } } });
+          // The endpoint is stored on an instance only by the guide's last step, after the endpoint has been probed.
+          return sendResponse({ ok: true, steps, needsUpdate: !!result.needsUpdate, updated: !!result.updated, connectorMismatch: result.connectorMismatch || null, meta: { orgId, packageId: result.packageId, connectorId: connector.id, envId: env.id }, webhookUrl: result.connectorMismatch ? null : (result.webhookUrl || null) });
         }
         case "RENAME_INSTANCE":
           await instanceStore.renameInstance(message.baseUrl, message.name);
@@ -1658,7 +1664,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     } catch (e) {
       logError("Message", message.type, "failed:", e.message, e.stack);
       if (e.service === "connect" && e.status === 401) flowToken.clear();
-      sendResponse({ ok: false, error: e.message, code: e.code, needsMasterPassword: e.code === "MASTER_PASSWORD_REQUIRED" });
+      sendResponse({ ok: false, error: e.message, service: e.service, httpStatus: e.status, code: e.code, needsMasterPassword: e.code === "MASTER_PASSWORD_REQUIRED" });
     }
   })();
   return true; // keep the message channel open for the async response
