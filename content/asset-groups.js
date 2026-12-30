@@ -56,6 +56,9 @@
 .nb-ag-gen b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.3}
 .nb-ag.narrow .nb-ag-grid{grid-auto-rows:44px}.nb-ag.narrow .nb-ag-card{height:44px}.nb-ag.narrow .nb-ag-gen{flex-direction:row;justify-content:flex-start;text-align:left}.nb-ag.narrow .nb-ag-gen>div{width:auto;min-width:0}
 .nb-ag-row{align-items:center;min-height:calc(2.6em + 10px)}.nb-ag-row .ch,.nb-ag-row .nb-ag-ic,.nb-ag-row .nb-ag-tag{margin-top:0}
+.nb-ag-row .nb-ag-tag{box-sizing:border-box;width:92px;height:30px;padding:0 6px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.15;overflow:hidden;overflow-wrap:anywhere}
+.nb-ag-row .nb-ag-tag>*,.nb-ag-row .nb-ag-tag{-webkit-line-clamp:2}.nb-ag.narrow .nb-ag-row .nb-ag-tag{width:44px;height:26px;font-size:10px}
+.nb-ag-badge{box-sizing:border-box;width:92px;height:30px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.15;overflow:hidden}
 .nb-ag-row .nm{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-height:2.6em}`;
   const style = document.createElement("style");
   style.textContent = css;
