@@ -107,9 +107,7 @@
       const grid = el("div", "nb-ag-grid");
       for (const { i, e } of items) {
         let badge = null;
-        if (sec.key === "endpoints" && i.usedByFlows) badge = { text: `also used by ${i.usedByFlows}` };
-        else if (sec.key === "fragments") badge = { text: `used by ${i.usedByFlows}` };
-        else if (sec.key === "modules" && i.unused) badge = { text: "not used", grey: true };
+        if (sec.key === "modules" && i.unused) badge = { text: "not used", grey: true };
         grid.appendChild(cardFor(e, badge));
       }
       s.append(h, grid);
