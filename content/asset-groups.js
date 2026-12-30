@@ -60,7 +60,7 @@
 
   function ensureHost(sc) {
     let host = sc.parentElement.querySelector(":scope > .nb-ag");
-    if (!host) { host = el("div", "nb-ag"); sc.insertAdjacentElement("afterend", host); }
+    if (!host) { host = el("div", "nb-ag"); sc.insertAdjacentElement("beforebegin", host); }
     return host;
   }
 
@@ -73,7 +73,7 @@
       seg.appendChild(btn);
     }
     b.appendChild(seg);
-    const note = el("span", "nb-ag-note", state.loading ? "Reading who uses what ..." : state.error ? `Could not read the users (${state.error}). Showing Flow's own list.` : `${shown} assets. Display only, nothing is saved to Flow.`);
+    const note = el("span", "nb-ag-note", state.loading ? "Reading who uses what ..." : state.error ? `Could not read the users (${state.error}). Showing Flow's own list.` : `${shown} assets`);
     b.appendChild(note);
     return b;
   }
