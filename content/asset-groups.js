@@ -211,6 +211,29 @@
     host.append(tools, wrap);
   }
 
+  // Which assets Flow's own list holds right now (its search and filter narrow it). The list is
+  // virtual, so its names are collected by scrolling it (it is invisible while our view shows).
+  // Redone whenever the list's length changes.
+  const coll = { key: null, names: null, running: false };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const listKey = (viewport) => { const sp = viewport.querySelector(".cdk-virtual-scroll-spacer"); return sp ? `h${sp.offsetHeight}` : `n${nativeCards(viewport).length}`; };
+  async function collect(viewport) {
+    coll.running = true;
+    const names = new Set(), before = viewport.scrollTop;
+    try {
+      viewport.scrollTop = 0;
+      for (let i = 0; i < 300; i++) {
+        await sleep(60);
+        nativeCards(viewport).forEach((e) => names.add(e.name));
+        const prev = viewport.scrollTop;
+        viewport.scrollTop += Math.max(120, viewport.clientHeight * 0.8);
+        if (viewport.scrollTop === prev) break;
+      }
+      await sleep(60); nativeCards(viewport).forEach((e) => names.add(e.name));
+    } finally { viewport.scrollTop = before; coll.running = false; }
+    return names;
+  }
+
   async function load(route) {
     state.loading = true; state.error = null; state.sig = null;
     try {
@@ -223,11 +246,11 @@
 
   function sync() {
     const route = ROUTE.exec(location.hash || "");
-    const viewport = route && document.querySelector("app-asset-overview cdk-virtual-scroll-viewport");
+    const viewport = route && document.querySelector("app-asset-overview .scroll");
     const old = document.querySelector("body > .nb-ag");
     if (!viewport || state.off) {
       if (old) old.remove();
-      release(viewport || document.querySelector("cdk-virtual-scroll-viewport.nb-ag-hidden"));
+      release(viewport || document.querySelector(".scroll.nb-ag-hidden"));
       return;
     }
     const key = `${route[1]}/${route[2]}`;
@@ -236,13 +259,15 @@
     const narrow = !document.querySelector(".asset-overview.expanded");
     const cards = nativeCards(viewport);
     const total = state.data ? state.data.assets.length : cards.length;
-    const scrollable = viewport.scrollHeight > viewport.clientHeight + 4;
-    // Fewer cards than assets and nothing to scroll to means Flow's search is filtering. (A search
-    // with many hits still scrolls, and then shows every asset: Flow's list can't tell us more.)
-    const visible = state.data && cards.length < total && !scrollable ? new Set(cards.map((e) => e.name)) : null;
+    const native = state.mode === "native" || !state.data;
+    // Flow's search and filter: when its list holds fewer assets than the package, show only those.
+    if (state.data && !native && !coll.running && coll.key !== listKey(viewport)) {
+      const k = listKey(viewport);
+      collect(viewport).then((names) => { coll.key = k; coll.names = names; state.sig = null; schedule(); });
+    }
+    const visible = coll.names && coll.names.size && coll.names.size < total ? coll.names : null;
     const sig = [state.mode, state.loading, !!state.data, state.error, narrow, visible ? [...visible].sort().join("|") : "all"].join("#");
     host.classList.toggle("narrow", narrow);
-    const native = state.mode === "native" || !state.data;
     if (sig !== state.sig || !host.childElementCount) {
       state.sig = sig;
       viewport.classList.toggle("nb-ag-hidden", !native);
