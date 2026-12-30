@@ -18,6 +18,7 @@ importScripts(
   "lib/flow-designer-data.js",
   "lib/flow-step-sql.js",
   "lib/flow-commit-chain.js",
+  "lib/asset-groups.js",
   "lib/flow-environments.js",
   "lib/flow-token.js",
   "lib/ifs-client.js",
@@ -1580,6 +1581,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             .filter((e) => e.orgId === message.orgId && e.flows && e.flows[message.itemId])
             .sort((a, b) => String(b.scannedAt).localeCompare(String(a.scannedAt)))[0];
           return sendResponse({ ok: true, marks: hit ? { ...hit.flows[message.itemId], scan: { orgId: hit.orgId, packageId: hit.packageId, baseUrl: hit.baseUrl } } : null });
+        }
+        case "AG_LOAD": { // the package page's content script: who uses each local asset (read-only, cached per package)
+          const data = await AssetGroups.load({ flowFetch: boundFlowFetch(), orgId: message.orgId, packageId: message.packageId, force: !!message.force });
+          return sendResponse({ ok: true, data });
         }
         case "CL_FLOW_CONNECTORS": { // the Designer's content script: which connector each step of the open flow uses (read-only)
           const designer = await FlowDesignerTab.getDesignerData({ flowFetch: boundFlowFetch(), orgId: message.orgId, itemId: message.itemId });

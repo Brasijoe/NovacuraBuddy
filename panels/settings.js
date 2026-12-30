@@ -26,6 +26,13 @@
   t.addEventListener("change", () => chrome.storage.local.set({ clLabelsOn: t.checked }));
 })();
 
+// Grouped Local Assets on the Flow package page on/off (content/asset-groups.js reads agOff).
+(() => {
+  const t = document.getElementById("agToggle");
+  chrome.storage.local.get("agOff").then(({ agOff }) => { t.checked = !agOff; });
+  t.addEventListener("change", () => chrome.storage.local.set({ agOff: !t.checked }));
+})();
+
 // Which tabs the side panel's sidebar shows. The list is built from sidepanel.html so it never gets out of date.
 (async () => {
   const KEY = "hiddenTabs";
