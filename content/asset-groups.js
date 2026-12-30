@@ -1,7 +1,9 @@
 // Flow package page (build.novacura.com, #/organization/{org}/applications/package/{package}):
-// regroups the expanded "Local Assets" grid into foldable sections (Endpoints, Fragments,
+// regroups the "Local Assets" grid (the narrow panel and the expanded one) into foldable sections (Endpoints, Fragments,
 // Modules, Not used) or a hierarchy (apps, pages and automations on top, what they use below).
-// Display only: Flow's own list stays in the page, hidden, and our cards forward clicks to it.
+// Display only: Flow's own list stays in the page (laid out, invisible), and our cards forward
+// clicks to it. The list is virtual (only the cards in view exist), so the assets come from the
+// lookup, and a click scrolls Flow's list until the card is there.
 // Nothing is written to Flow; who uses what comes from the read-only used-by lookup
 // (lib/asset-groups.js, asked of the background). A switch on the grid goes back to Flow's own list.
 (() => {
@@ -37,7 +39,14 @@
 .nb-ag-prod>.nb-ag-row{opacity:.55}.nb-ag-tag{font-size:11px;border-radius:8px;padding:1px 7px;background:#eef1f6;color:#6b7280}
 .nb-ag-tag.rep{background:#fff3d6;color:#8a5a00}.nb-ag-ic{width:22px;height:22px;display:inline-flex;flex:none}.nb-ag-ic>*{transform:scale(.7);transform-origin:left center}
 .nb-ag-tools{display:flex;gap:8px;margin:0 0 8px}.nb-ag-tools button{border:1px solid #dde3ee;background:transparent;border-radius:6px;padding:3px 10px;cursor:pointer;font:inherit;font-size:12px}
-.nb-ag-msg{color:#6b7280;padding:8px 2px}`;
+.nb-ag-msg{color:#6b7280;padding:8px 2px}
+.nb-ag{box-sizing:border-box;overflow:auto;position:fixed;z-index:999;background:#fff}
+.nb-ag-hidden{visibility:hidden!important;pointer-events:none!important}
+.nb-ag-gen{background:var(--nb-card,#fff);border:1px solid #dde3ee;border-radius:10px;padding:12px 14px;min-height:64px;box-sizing:border-box}
+.nb-ag-gen:hover{border-color:#0c65f4}.nb-ag-gen b{display:block;font-size:13px;word-break:break-word}.nb-ag-gen small{color:#6b7280;display:block;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nb-ag-gen .dot{display:inline-block;width:14px;height:14px;border-radius:50%;margin-bottom:6px;background:#9aa0ad}.nb-ag-gen .dot.module{background:#b36bff}
+.nb-ag.narrow .nb-ag-grid{grid-template-columns:1fr;gap:6px}.nb-ag.narrow .nb-ag-gen{min-height:0;padding:7px 10px;display:flex;align-items:center;gap:8px}
+.nb-ag.narrow .nb-ag-gen .dot{margin:0;flex:none}.nb-ag.narrow .nb-ag-gen small{display:none}.nb-ag.narrow .nb-ag-sh .d{display:none}.nb-ag.narrow .nb-ag-bar{gap:6px}.nb-ag.narrow .nb-ag-badge{display:none}.nb-ag-card.unused .nb-ag-gen b{opacity:.55}`;
   const style = document.createElement("style");
   style.textContent = css;
   document.documentElement.appendChild(style);
@@ -58,11 +67,39 @@
     return [...sc.querySelectorAll("app-asset-card")].map((card) => ({ card, name: nameOf(card) }));
   }
 
-  function ensureHost(sc) {
-    let host = sc.parentElement.querySelector(":scope > .nb-ag");
-    if (!host) { host = el("div", "nb-ag"); sc.insertAdjacentElement("beforebegin", host); }
+  // Our view is a layer on the page body, laid over Flow's list (which stays laid out and keeps
+  // rendering, only invisible): Flow's own framework removes foreign nodes from its list area,
+  // so nothing of ours lives in there. The selector is the top row of the layer, so it never moves.
+  const BAR_GAP = 8;
+  function ensureHost() {
+    let host = document.querySelector("body > .nb-ag");
+    if (!host) { host = el("div", "nb-ag"); document.body.appendChild(host); }
     return host;
   }
+  // The list's own box, without the space we may have pushed it down by (Flow list view).
+  function frame(viewport) {
+    const r = viewport.getBoundingClientRect(), m = parseFloat(viewport.style.marginTop) || 0;
+    return { top: r.top - m, left: r.left, width: r.width, height: r.height + m };
+  }
+  function bg(viewport) {
+    for (let e = viewport; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c)) return c; }
+    return "#fff";
+  }
+  function place(host, viewport, native) {
+    const f = frame(viewport);
+    host.style.left = f.left + "px"; host.style.width = f.width + "px"; host.style.top = f.top + "px";
+    host.style.background = bg(viewport);
+    if (native) { // only the selector row; Flow's list moves down below it
+      const h = host.firstElementChild ? host.firstElementChild.offsetHeight + BAR_GAP : 0;
+      host.style.height = "auto"; host.style.overflow = "visible";
+      viewport.style.marginTop = h + "px";
+      viewport.dataset.nbCut = String(h); viewport.style.maxHeight = Math.max(100, f.height - h) + "px";
+    } else {
+      host.style.height = f.height + "px"; host.style.overflow = "auto";
+      viewport.style.marginTop = ""; viewport.style.maxHeight = ""; delete viewport.dataset.nbCut;
+    }
+  }
+  function release(viewport) { if (viewport) { viewport.classList.remove("nb-ag-hidden"); viewport.style.marginTop = ""; viewport.style.maxHeight = ""; delete viewport.dataset.nbCut; } }
 
   function bar(sc, shown) {
     const b = el("div", "nb-ag-bar");
@@ -78,26 +115,46 @@
     return b;
   }
 
-  function forward(card) {
-    const target = card.querySelector(".novacura-item-card") || card;
-    target.click();
+  const hasCard = (viewport, name) => nativeCards(viewport).find((e) => e.name === name);
+  // Clicks the card in Flow's own list; when it isn't rendered yet, scrolls that list until it is.
+  async function openNative(viewport, name) {
+    const click = (e) => (e.card.querySelector(".novacura-item-card") || e.card).click();
+    let e = hasCard(viewport, name);
+    if (e) return click(e);
+    const before = viewport.scrollTop;
+    viewport.scrollTop = 0;
+    for (let i = 0; i < 80; i++) {
+      await new Promise((r) => setTimeout(r, 60));
+      if ((e = hasCard(viewport, name))) { click(e); break; }
+      const prev = viewport.scrollTop;
+      viewport.scrollTop += Math.max(120, viewport.clientHeight * 0.8);
+      if (viewport.scrollTop === prev) break;
+    }
+    if (!e) viewport.scrollTop = before;
   }
 
-  function cardFor(entry, badge) {
+  // One asset as a card: Flow's own card (cloned) when it is rendered, else a plain one from the lookup.
+  function cardFor(ctx, item, badge) {
     const wrap = el("div", "nb-ag-card");
-    wrap.appendChild(entry.card.cloneNode(true));
-    if (badge) wrap.appendChild(el("span", "nb-ag-badge" + (badge.grey ? " g" : ""), badge.text));
-    wrap.onclick = (e) => { e.preventDefault(); e.stopPropagation(); forward(entry.card); };
+    const native = !ctx.narrow && hasCard(ctx.viewport, item.name);
+    if (native) wrap.appendChild(native.card.cloneNode(true));
+    else {
+      const g = el("div", "nb-ag-gen");
+      g.append(el("span", "dot" + (item.type === "module" ? " module" : "")));
+      const t = el("div"); t.append(el("b", "", item.name));
+      if (item.description) t.append(el("small", "", item.description));
+      g.appendChild(t); wrap.appendChild(g);
+    }
+    if (badge) { wrap.appendChild(el("span", "nb-ag-badge" + (badge.grey ? " g" : ""), badge.text)); if (badge.grey) wrap.classList.add("unused"); }
+    wrap.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openNative(ctx.viewport, item.name); };
     return wrap;
   }
 
-  function renderGrouped(host, entries) {
-    const byName = new Map(entries.map((e) => [e.name, e]));
+  function renderGrouped(host, ctx) {
     const colors = { endpoints: "#0c65f4", fragments: "#5fd0ff", modules: "#b36bff", unused: "#c8ccd6" };
-    const placed = new Set();
+    const filter = ctx.visible; // the names Flow's own search currently lets through, or null for all
     for (const sec of AssetGroups.build(state.data)) {
-      const items = sec.items.map((i) => ({ i, e: byName.get(i.name) })).filter((x) => x.e && !placed.has(x.e));
-      items.forEach((x) => placed.add(x.e));
+      const items = sec.items.filter((i) => !filter || filter.has(i.name));
       if (!items.length) continue;
       const s = el("div", "nb-ag-sec" + (state.folded[sec.key] ? " closed" : ""));
       s.style.setProperty("--c", colors[sec.key]);
@@ -105,25 +162,13 @@
       h.append(el("span", "nb-ag-chev", "▼"), el("span", "t", sec.title), el("span", "nb-ag-cnt", String(items.length)), el("span", "d", sec.hint));
       h.onclick = () => { s.classList.toggle("closed"); state.folded[sec.key] = s.classList.contains("closed"); };
       const grid = el("div", "nb-ag-grid");
-      for (const { i, e } of items) {
-        let badge = null;
-        if (sec.key === "modules" && i.unused) badge = { text: "not used", grey: true };
-        grid.appendChild(cardFor(e, badge));
-      }
+      for (const i of items) grid.appendChild(cardFor(ctx, i, sec.key === "modules" && i.unused ? { text: "not used", grey: true } : null));
       s.append(h, grid);
       host.appendChild(s);
     }
-    const rest = entries.filter((e) => !placed.has(e)); // cards the lookup does not know (new, other kind)
-    if (rest.length) {
-      const s = el("div", "nb-ag-sec"); const h = el("div", "nb-ag-sh");
-      h.append(el("span", "t", "Other"), el("span", "nb-ag-cnt", String(rest.length)));
-      const grid = el("div", "nb-ag-grid"); rest.forEach((e) => grid.appendChild(cardFor(e)));
-      s.append(h, grid); host.appendChild(s);
-    }
   }
 
-  function renderTree(host, entries) {
-    const byName = new Map(entries.map((e) => [e.name, e]));
+  function renderTree(host, ctx) {
     const t = AssetGroups.tree(state.data);
     const counts = new Map();
     const count = (n) => { counts.set(n.id, (counts.get(n.id) || 0) + 1); n.children.forEach(count); };
@@ -132,14 +177,15 @@
       const nd = el("div", "nb-ag-nd" + (product ? " nb-ag-prod" : ""));
       const row = el("div", "nb-ag-row" + (n.children.length ? "" : " leaf"));
       row.append(el("span", "ch", "▼"));
-      const native = byName.get(n.name);
+      const native = !product && hasCard(ctx.viewport, n.name);
       const icon = native && native.card.querySelector(".asset-icon");
       if (icon) { const ic = el("span", "nb-ag-ic"); ic.appendChild(icon.cloneNode(true)); row.appendChild(ic); }
       row.appendChild(el("span", "", n.name));
       if (product && n.type) row.appendChild(el("span", "nb-ag-tag", n.type));
       if (!product && counts.get(n.id) > 1) row.appendChild(el("span", "nb-ag-tag rep", `in ${counts.get(n.id)} places`));
-      row.onclick = (e) => { if (n.children.length) nd.classList.toggle("closed"); else if (native) forward(native.card); e.stopPropagation(); };
-      if (native && n.children.length) { const open = el("span", "nb-ag-tag", "open"); open.onclick = (e) => { e.stopPropagation(); forward(native.card); }; row.appendChild(open); }
+      const local = !product && n.local !== false;
+      row.onclick = (e) => { e.stopPropagation(); if (n.children.length) nd.classList.toggle("closed"); else if (local) openNative(ctx.viewport, n.name); };
+      if (local && n.children.length) { const open = el("span", "nb-ag-tag", "open"); open.onclick = (e) => { e.stopPropagation(); openNative(ctx.viewport, n.name); }; row.appendChild(open); }
       const kids = el("div", "nb-ag-kids");
       n.children.forEach((c) => kids.appendChild(mk(c, false)));
       nd.append(row, kids);
@@ -176,30 +222,43 @@
 
   function sync() {
     const route = ROUTE.exec(location.hash || "");
-    const sc = route && document.querySelector(".asset-overview.expanded .scroll-content");
-    const old = document.querySelector(".nb-ag");
-    if (!sc || state.off) {
+    const viewport = route && document.querySelector("app-asset-overview cdk-virtual-scroll-viewport");
+    const old = document.querySelector("body > .nb-ag");
+    if (!viewport || state.off) {
       if (old) old.remove();
-      if (sc) sc.style.display = "";
+      release(viewport || document.querySelector("cdk-virtual-scroll-viewport.nb-ag-hidden"));
       return;
     }
     const key = `${route[1]}/${route[2]}`;
     if (state.key !== key) { state.key = key; state.data = null; state.error = null; state.folded = {}; state.sig = null; load(route); }
-    const entries = nativeCards(sc);
-    const sig = [state.mode, state.loading, !!state.data, state.error, entries.map((e) => e.name).join("|")].join("#");
-    const host = ensureHost(sc);
-    if (sig === state.sig) return;
-    state.sig = sig;
-    host.replaceChildren(bar(sc, entries.length));
+    const host = ensureHost();
+    const narrow = !document.querySelector(".asset-overview.expanded");
+    const cards = nativeCards(viewport);
+    const total = state.data ? state.data.assets.length : cards.length;
+    const scrollable = viewport.scrollHeight > viewport.clientHeight + 4;
+    // Fewer cards than assets and nothing to scroll to means Flow's search is filtering. (A search
+    // with many hits still scrolls, and then shows every asset: Flow's list can't tell us more.)
+    const visible = state.data && cards.length < total && !scrollable ? new Set(cards.map((e) => e.name)) : null;
+    const sig = [state.mode, state.loading, !!state.data, state.error, narrow, visible ? [...visible].sort().join("|") : "all"].join("#");
+    host.classList.toggle("narrow", narrow);
     const native = state.mode === "native" || !state.data;
-    sc.style.display = native ? "" : "none";
-    if (native) return;
-    if (state.mode === "tree") renderTree(host, entries); else renderGrouped(host, entries);
+    if (sig !== state.sig || !host.childElementCount) {
+      state.sig = sig;
+      viewport.classList.toggle("nb-ag-hidden", !native);
+      host.replaceChildren(bar(viewport, visible ? visible.size : total));
+      if (!native) {
+        const ctx = { viewport, narrow, visible };
+        if (state.mode === "tree") renderTree(host, ctx); else renderGrouped(host, ctx);
+      }
+    }
+    place(host, viewport, native);
   }
 
   let timer = null;
   function schedule() { clearTimeout(timer); timer = setTimeout(sync, 150); }
   new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener("resize", schedule); window.addEventListener("scroll", schedule, true);
+  setInterval(() => { if (document.querySelector("body > .nb-ag")) sync(); }, 400); // follows Flow's list while it animates or moves
   window.addEventListener("hashchange", schedule);
   schedule();
 })();
