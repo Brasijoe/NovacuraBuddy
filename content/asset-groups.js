@@ -60,7 +60,7 @@
 
   function ensureHost(sc) {
     let host = sc.parentElement.querySelector(":scope > .nb-ag");
-    if (!host) { host = el("div", "nb-ag"); sc.insertAdjacentElement("afterend", host); }
+    if (!host) { host = el("div", "nb-ag"); sc.insertAdjacentElement("beforebegin", host); }
     return host;
   }
 
