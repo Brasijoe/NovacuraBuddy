@@ -10,7 +10,7 @@
   if (window.__nbAssetGroups) return;
   window.__nbAssetGroups = true;
   const ROUTE = /\/organization\/([^/]+)\/applications\/package\/([^/?#]+)/;
-  const state = { mode: "grouped", off: false, key: null, data: null, loading: false, error: null, sig: null, folded: {} };
+  const state = { mode: "grouped", modeNarrow: "native", narrow: false, off: false, key: null, data: null, loading: false, error: null, sig: null, folded: {} };
   const MODES = [["grouped", "Grouped"], ["tree", "Tree"], ["native", "Flow list"]];
 
   const css = `
@@ -53,11 +53,12 @@
   document.documentElement.appendChild(style);
 
   const store = chrome.storage.local;
-  store.get(["agOff", "agMode"]).then((r) => { state.off = !!r.agOff; state.mode = r.agMode || "grouped"; schedule(); });
+  store.get(["agOff", "agMode", "agModeNarrow"]).then((r) => { state.off = !!r.agOff; state.mode = r.agMode || "grouped"; state.modeNarrow = r.agModeNarrow === "grouped" ? "grouped" : "native"; schedule(); });
   chrome.storage.onChanged.addListener((c, area) => {
     if (area !== "local") return;
     if (c.agOff) state.off = !!c.agOff.newValue;
     if (c.agMode) state.mode = c.agMode.newValue || "grouped";
+    if (c.agModeNarrow) state.modeNarrow = c.agModeNarrow.newValue === "grouped" ? "grouped" : "native";
     state.sig = null; schedule();
   });
 
@@ -102,12 +103,15 @@
   }
   function release(viewport) { if (viewport) { viewport.classList.remove("nb-ag-hidden"); viewport.style.marginTop = ""; viewport.style.maxHeight = ""; delete viewport.dataset.nbCut; } }
 
+  const curMode = () => (state.narrow ? state.modeNarrow : state.mode);
+
   function bar(sc, shown) {
     const b = el("div", "nb-ag-bar");
     const seg = el("div", "nb-ag-seg");
-    for (const [m, label] of MODES) {
-      const btn = el("button", state.mode === m ? "on" : "", label);
-      btn.onclick = () => { state.mode = m; store.set({ agMode: m }); state.sig = null; schedule(); };
+    // The narrow panel has no Tree and starts on Flow's own list.
+    for (const [m, label] of MODES.filter(([m]) => !state.narrow || m !== "tree")) {
+      const btn = el("button", curMode() === m ? "on" : "", label);
+      btn.onclick = () => { if (state.narrow) { state.modeNarrow = m; store.set({ agModeNarrow: m }); } else { state.mode = m; store.set({ agMode: m }); } state.sig = null; schedule(); };
       seg.appendChild(btn);
     }
     b.appendChild(seg);
@@ -259,14 +263,16 @@
     const narrow = !document.querySelector(".asset-overview.expanded");
     const cards = nativeCards(viewport);
     const total = state.data ? state.data.assets.length : cards.length;
-    const native = state.mode === "native" || !state.data;
+    state.narrow = narrow;
+    const mode = curMode();
+    const native = mode === "native" || !state.data;
     // Flow's search and filter: when its list holds fewer assets than the package, show only those.
     if (state.data && !native && !coll.running && coll.key !== listKey(viewport)) {
       const k = listKey(viewport);
       collect(viewport).then((names) => { coll.key = k; coll.names = names; state.sig = null; schedule(); });
     }
     const visible = coll.names && coll.names.size && coll.names.size < total ? coll.names : null;
-    const sig = [state.mode, state.loading, !!state.data, state.error, narrow, visible ? [...visible].sort().join("|") : "all"].join("#");
+    const sig = [mode, state.loading, !!state.data, state.error, narrow, visible ? [...visible].sort().join("|") : "all"].join("#");
     host.classList.toggle("narrow", narrow);
     if (sig !== state.sig || !host.childElementCount) {
       state.sig = sig;
@@ -274,7 +280,7 @@
       host.replaceChildren(bar(viewport, visible ? visible.size : total));
       if (!native) {
         const ctx = { viewport, narrow, visible };
-        if (state.mode === "tree") renderTree(host, ctx); else renderGrouped(host, ctx);
+        if (mode === "tree") renderTree(host, ctx); else renderGrouped(host, ctx);
       }
     }
     place(host, viewport, native);
