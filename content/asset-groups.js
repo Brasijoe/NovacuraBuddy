@@ -186,7 +186,7 @@
       const icon = native && native.card.querySelector(".asset-icon");
       if (icon) { const ic = el("span", "nb-ag-ic"); ic.appendChild(icon.cloneNode(true)); row.appendChild(ic); }
       const nm = el("span", "nm", n.name); nm.title = n.name; row.appendChild(nm);
-      if (product && n.type) row.appendChild(el("span", "nb-ag-tag", n.type === "automation" ? (n.timer ? `scheduled · every ${n.timer.interval} ${n.timer.unit || ""}`.trim() : "automation · webhook") : n.type));
+      if (product && n.type) row.appendChild(el("span", "nb-ag-tag", n.type === "automation" ? (n.timer ? (n.timer.interval !== undefined ? `scheduled · every ${n.timer.interval} ${n.timer.unit || ""}`.trim() : "scheduled") : "automation · webhook") : n.type));
       if (!product && counts.get(n.id) > 1) row.appendChild(el("span", "nb-ag-tag rep", ctx.narrow ? `×${counts.get(n.id)}` : `in ${counts.get(n.id)} places`));
       const local = !product && n.local !== false;
       row.onclick = (e) => { e.stopPropagation(); if (n.children.length) nd.classList.toggle("closed"); else if (local) openNative(ctx.viewport, n.name); };
