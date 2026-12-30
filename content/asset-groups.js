@@ -102,6 +102,15 @@
   }
   function release(viewport) { if (viewport) { viewport.classList.remove("nb-ag-hidden"); viewport.style.marginTop = ""; viewport.style.maxHeight = ""; delete viewport.dataset.nbCut; } }
 
+  // Says plainly when the lookup found no usage, so an empty Tree is not a mystery.
+  function usageNote() {
+    const d = state.data;
+    if (!d) return "";
+    if (d.failed) return ` · usage unknown for ${d.failed} (${d.why})`;
+    if (!d.edges.length) return " · no usage found";
+    return "";
+  }
+
   function bar(sc, shown) {
     const b = el("div", "nb-ag-bar");
     const seg = el("div", "nb-ag-seg");
@@ -111,7 +120,7 @@
       seg.appendChild(btn);
     }
     b.appendChild(seg);
-    const note = el("span", "nb-ag-note", state.loading ? "Reading who uses what ..." : state.error ? `Could not read the users (${state.error}). Showing Flow's own list.` : `${shown} assets`);
+    const note = el("span", "nb-ag-note", state.loading ? "Reading who uses what ..." : state.error ? `Could not read the users (${state.error}). Showing Flow's own list.` : `${shown} assets${usageNote()}`);
     b.appendChild(note);
     return b;
   }
