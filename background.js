@@ -1583,7 +1583,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return sendResponse({ ok: true, marks: hit ? { ...hit.flows[message.itemId], scan: { orgId: hit.orgId, packageId: hit.packageId, baseUrl: hit.baseUrl } } : null });
         }
         case "AG_LOAD": { // the package page's content script: who uses each local asset (read-only, cached per package)
-          const data = await AssetGroups.load({ flowFetch: boundFlowFetch(), orgId: message.orgId, packageId: message.packageId, force: !!message.force });
+          const agFetch = boundFlowFetch();
+          const envIds = await FlowEnvironments.listEnvironments({ flowFetch: agFetch, orgId: message.orgId }).then((l) => (l || []).map((e) => e.id), () => []);
+          const data = await AssetGroups.load({ flowFetch: agFetch, orgId: message.orgId, packageId: message.packageId, envIds, force: !!message.force });
           return sendResponse({ ok: true, data });
         }
         case "CL_FLOW_CONNECTORS": { // the Designer's content script: which connector each step of the open flow uses (read-only)
